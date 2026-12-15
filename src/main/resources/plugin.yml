@@ -1,0 +1,13 @@
+name: OgnisteGwiazdki
+version: 1.0.0
+main: pl.firestar.gwiazdki.Main
+api-version: '1.21'
+commands:
+  gwiazdki:
+    description: Event Ogniste Gwiazdki
+    aliases: [gwiazdka]
+permissions:
+  gwiazdki.admin:
+    default: op
+  gwiazdki.premium:
+    default: false

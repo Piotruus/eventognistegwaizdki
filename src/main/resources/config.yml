@@ -1,0 +1,28 @@
+strefa: Europe/Warsaw
+prefix: "<gradient:#FF3D00:#FFD600><bold>OGNISTE GWIAZDKI</bold></gradient> <dark_gray>» <gray>"
+scoreboard: true            # wylacz, jesli masz inny plugin na scoreboard (np. TAB)
+scoreboard-adres: "firestar.pl"
+exp-na-poziom: 350
+exp-latwa: 100
+exp-trudna: 150
+anty-oszust:
+  ten-sam-gracz-na-godzine: 3
+  blokuj-to-samo-ip: true
+  afk-sekundy: 180
+
+# Komendy z konsoli, {player} = nick. Wpisz tu komendy dawania kluczy z GetCase!
+skrzynki:
+  ognia: ["getcase-komenda-tutaj {player} ognia 1"]          # 4 misje z dnia
+  feniksa: ["getcase-komenda-tutaj {player} feniksa 1"]      # 14 gwiazdek
+  gwiazdkowa: ["getcase-komenda-tutaj {player} gwiazdkowa 1"] # 28 gwiazdek
+
+# TYP:ILOSC:latwa/trudna
+# Typy: ZABOJSTWA TOPOR MIECZ KOXY STRZALY CZAS(minuty) WALKI OBRAZENIA(serca) TARCZE TOTEMY TRAFIENIA SERIA
+misje:
+  '1': ["ZABOJSTWA:3:latwa", "KOXY:5:latwa", "CZAS:60:trudna", "WALKI:10:trudna"]
+  '2': ["STRZALY:10:latwa", "ZABOJSTWA:3:latwa", "CZAS:60:trudna", "OBRAZENIA:200:trudna"]
+  '3': ["TOPOR:3:latwa", "TARCZE:3:latwa", "CZAS:90:trudna", "WALKI:15:trudna"]
+  '4': ["ZABOJSTWA:4:latwa", "TOTEMY:2:latwa", "KOXY:40:trudna", "OBRAZENIA:300:trudna"]
+  '5': ["MIECZ:3:latwa", "STRZALY:15:latwa", "CZAS:90:trudna", "TRAFIENIA:300:trudna"]
+  '6': ["ZABOJSTWA:4:latwa", "TARCZE:5:latwa", "WALKI:20:trudna", "OBRAZENIA:400:trudna"]
+  '7': ["SERIA:3:latwa", "KOXY:10:latwa", "CZAS:120:trudna", "WALKI:25:trudna"]

@@ -36,6 +36,8 @@ public final class Main extends JavaPlugin {
     Gui gui;
     Hud hud;
     Chests chests;
+    double expMult = 1.0;
+    long expMultUntil = 0;
 
     /** Zamienia zwykly tekst na male kapitaliki (bez tagow MiniMessage!). */
     static String sc(String s) {
@@ -70,6 +72,8 @@ public final class Main extends JavaPlugin {
         Commands commands = new Commands(this);
         getServer().getPluginManager().registerEvents(gui, this);
         getServer().getPluginManager().registerEvents(tracker, this);
+        getServer().getPluginManager().registerEvents(chests, this);
+        getServer().getScheduler().runTaskTimer(this, chests::spin, 20L, 20L);
         getCommand("gwiazdki").setExecutor(commands);
         getCommand("gwiazdki").setTabCompleter(commands);
         getServer().getScheduler().runTaskTimer(this, () -> {
@@ -196,9 +200,9 @@ public final class Main extends JavaPlugin {
 
     boolean premium(Player p) { return p.hasPermission("gwiazdki.premium") || player(p.getUniqueId()).getBoolean("premium"); }
 
-    int keys(UUID id, String type) { return data.getInt("gracze." + id + ".klucze." + type); }
+    int stat(UUID id, Type t) { return player(id).getInt("stat." + t.name()); }
 
-    void setKeys(UUID id, String type, int n) { data.set("gracze." + id + ".klucze." + type, Math.max(0, n)); }
+    double mult() { return System.currentTimeMillis() < expMultUntil ? expMult : 1.0; }
 
     void addStars(Player p, int n) {
         UUID id = p.getUniqueId();
@@ -226,8 +230,8 @@ public final class Main extends JavaPlugin {
             run(p, getConfig().getStringList("getcase." + id));
             msg(p, "Zdobywasz: " + chestName(id));
         } else {
-            setKeys(p.getUniqueId(), id, keys(p.getUniqueId(), id) + 1);
-            msg(p, "Zdobywasz klucz: " + chestName(id) + " <dark_gray>» <gray>otwórzysz w <white>/gwiazdki <gray>→ Skrzynki");
+            chests.give(p, id, 1);
+            msg(p, "Zdobywasz: " + chestName(id) + " <dark_gray>» <gray>kliknij ją PPM, aby otworzyć.");
         }
     }
 
@@ -246,6 +250,8 @@ public final class Main extends JavaPlugin {
         if (!active() || n <= 0) return;
         UUID id = p.getUniqueId();
         int today = day();
+        String statKey = "stat." + type.name();
+        player(id).set(statKey, best ? Math.max(player(id).getInt(statKey), n) : player(id).getInt(statKey) + n);
         Mission target = missions.values().stream()
                 .filter(m -> m.type() == type && m.day() <= today && !done(id, m))
                 .min(Comparator.comparingInt((Mission m) -> m.day() == today ? 0 : m.day()))
@@ -263,7 +269,7 @@ public final class Main extends JavaPlugin {
         ConfigurationSection s = player(id);
         if (s.getBoolean("zrobione." + m.key())) return;
         s.set("zrobione." + m.key(), true);
-        int exp = getConfig().getInt(m.easy() ? "exp-latwa" : "exp-trudna");
+        int exp = (int) Math.round(getConfig().getInt(m.easy() ? "exp-latwa" : "exp-trudna") * mult());
         s.set("exp", exp(id) + exp);
         addStars(p, 1);
         msg(p, "<green>Ukończono misję <white>" + m.type().text(m.amount()) + "</white>! <yellow>★ "
@@ -309,6 +315,29 @@ public final class Main extends JavaPlugin {
         run(p, commands);
         p.playSound(p.getLocation(), "entity.experience_orb.pickup", 1f, 1f);
         msg(p, "<green>Odebrano nagrodę za poziom " + level + "!");
+    }
+
+    void claimBonus(Player p) {
+        ConfigurationSection s = player(p.getUniqueId());
+        String today = LocalDate.now(zone()).toString();
+        if (today.equals(s.getString("bonus"))) { msg(p, "<gray>Dzisiejszy bonus już odebrany. Wróć jutro!"); return; }
+        int exp = getConfig().getInt("bonus-exp", 50);
+        s.set("bonus", today);
+        s.set("exp", exp(p.getUniqueId()) + exp);
+        save();
+        p.playSound(p.getLocation(), "entity.experience_orb.pickup", 1f, 1f);
+        msg(p, "<green>Codzienny bonus: <aqua>+" + exp + " EXP");
+    }
+
+    void claimAchievement(Player p, Type t, int tier) {
+        List<Integer> th = getConfig().getIntegerList("osiagniecia." + t.name());
+        List<String> rewards = getConfig().getStringList("osiagniecia-nagrody");
+        UUID id = p.getUniqueId();
+        String key = "osiagniecia." + t.name() + "." + tier;
+        if (tier >= th.size() || tier >= rewards.size() || stat(id, t) < th.get(tier) || player(id).getBoolean(key)) return;
+        player(id).set(key, true);
+        reward(p, rewards.get(tier));
+        save();
     }
 
     OfflinePlayer offline(String name) { return Bukkit.getOfflinePlayer(name); }

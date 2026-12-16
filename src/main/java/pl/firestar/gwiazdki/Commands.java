@@ -32,6 +32,21 @@ final class Commands implements TabExecutor {
             plugin.msg(p, hidden ? "Misje na scoreboardzie ukryte." : "Misje na scoreboardzie widoczne.");
             return true;
         }
+        if (s instanceof Player pl) {
+            switch (a[0].toLowerCase(Locale.ROOT)) {
+                case "topka" -> { plugin.gui.topka(pl); return true; }
+                case "osiagniecia" -> { plugin.gui.achievements(pl); return true; }
+                case "statystyki" -> { plugin.gui.stats(pl); return true; }
+                case "bonus" -> { plugin.claimBonus(pl); return true; }
+                case "skrzynki" -> { plugin.gui.chests(pl); return true; }
+                case "misje" -> {
+                    int d = a.length > 1 ? num(a[1], 0) : plugin.day();
+                    plugin.gui.missions(pl, Math.max(1, Math.min(7, d)));
+                    return true;
+                }
+                default -> { }
+            }
+        }
         if (!a[0].equalsIgnoreCase("admin") || !s.hasPermission("gwiazdki.admin")) {
             plugin.msg(s, "Użyj: /gwiazdki");
             return true;
@@ -55,6 +70,16 @@ final class Commands implements TabExecutor {
             case "stop" -> { plugin.stop(); plugin.msg(s, "Event zatrzymany."); }
             case "reload" -> { plugin.reload(); plugin.msg(s, "<green>Przeładowano."); }
             case "ogloszenie" -> announce();
+            case "mnoznik" -> {
+                double x = a.length > 3 ? Double.parseDouble(a[2].replace(',', '.')) : 0;
+                int min = a.length > 3 ? num(a[3], 0) : 0;
+                if (x < 1 || min < 1) plugin.msg(s, "Użycie: mnoznik <x> <minuty>, np. mnoznik 2 60");
+                else {
+                    plugin.expMult = x;
+                    plugin.expMultUntil = System.currentTimeMillis() + min * 60_000L;
+                    Bukkit.broadcast(plugin.text(plugin.getConfig().getString("prefix") + "<yellow>EXP x" + x + " <gray>przez <white>" + min + " min<gray>!"));
+                }
+            }
             case "tryb" -> {
                 if (a.length < 3 || !(a[2].equalsIgnoreCase("anarchia") || a[2].equalsIgnoreCase("skypvp"))) {
                     plugin.msg(s, "Użycie: tryb <anarchia|skypvp>");
@@ -103,7 +128,7 @@ final class Commands implements TabExecutor {
                     UUID id = t.getUniqueId();
                     plugin.msg(s, "<white>" + t.getName() + " <gray>★ <yellow>" + plugin.stars(id) + "/28 <gray>EXP <aqua>" + plugin.exp(id)
                             + " <gray>poziom <light_purple>" + plugin.level(id) + " <gray>premium <white>" + plugin.premium(t)
-                            + " <gray>klucze <white>" + plugin.keys(id, "ognia") + "/" + plugin.keys(id, "feniksa") + "/" + plugin.keys(id, "gwiazdkowa"));
+                            + " <gray>skrzynki <white>" + plugin.chests.count(t, "ognia") + "/" + plugin.chests.count(t, "feniksa") + "/" + plugin.chests.count(t, "gwiazdkowa"));
                 }
             }
             case "skrzynka" -> chestCmd(s, a);
@@ -151,19 +176,24 @@ final class Commands implements TabExecutor {
     private void chestCmd(CommandSender s, String[] a) {
         String sub = a.length > 2 ? a[2].toLowerCase(Locale.ROOT) : "";
         switch (sub) {
-            case "give", "take" -> {
+            case "give" -> {
                 if (a.length < 5 || !Main.validChest(a[4].toLowerCase(Locale.ROOT))) {
-                    plugin.msg(s, "Użycie: skrzynka " + sub + " <nick> <ognia|feniksa|gwiazdkowa> [ilość]");
+                    plugin.msg(s, "Użycie: skrzynka give <nick> <ognia|feniksa|gwiazdkowa> [ilość]");
                     return;
                 }
-                OfflinePlayer t = plugin.offline(a[3]);
                 String type = a[4].toLowerCase(Locale.ROOT);
-                int n = Math.max(1, a.length > 5 ? num(a[5], 1) : 1) * (sub.equals("take") ? -1 : 1);
-                plugin.setKeys(t.getUniqueId(), type, plugin.keys(t.getUniqueId(), type) + n);
-                plugin.save();
-                plugin.msg(s, "Klucze " + type + " gracza " + a[3] + ": <white>" + plugin.keys(t.getUniqueId(), type));
-                Player on = t.getPlayer();
-                if (on != null && n > 0) plugin.msg(on, "Otrzymano klucz: " + Main.chestName(type) + " <gray>x" + n);
+                int n = Math.max(1, a.length > 5 ? num(a[5], 1) : 1);
+                plugin.chests.give(plugin.offline(a[3]), type, n);
+                plugin.msg(s, "Dano " + n + "x " + Main.chestName(type) + " <gray>graczowi " + a[3]);
+            }
+            case "take" -> {
+                Player t = a.length > 4 ? Bukkit.getPlayerExact(a[3]) : null;
+                if (t == null || !Main.validChest(a[4].toLowerCase(Locale.ROOT))) {
+                    plugin.msg(s, "Użycie: skrzynka take <nick online> <typ> [ilość]");
+                    return;
+                }
+                int took = plugin.chests.take(t, a[4].toLowerCase(Locale.ROOT), Math.max(1, a.length > 5 ? num(a[5], 1) : 1));
+                plugin.msg(s, "Zabrano " + took + " skrzynek.");
             }
             case "all" -> {
                 if (a.length < 4 || !Main.validChest(a[3].toLowerCase(Locale.ROOT))) {
@@ -173,21 +203,32 @@ final class Commands implements TabExecutor {
                 String type = a[3].toLowerCase(Locale.ROOT);
                 int n = Math.max(1, a.length > 4 ? num(a[4], 1) : 1);
                 for (Player p : Bukkit.getOnlinePlayers()) {
-                    plugin.setKeys(p.getUniqueId(), type, plugin.keys(p.getUniqueId(), type) + n);
+                    plugin.chests.give(p, type, n);
                     plugin.msg(p, "Prezent dla wszystkich: " + Main.chestName(type) + " <gray>x" + n);
                 }
-                plugin.save();
             }
             case "open" -> {
                 Player t = a.length > 4 ? Bukkit.getPlayerExact(a[3]) : null;
                 if (t == null || !Main.validChest(a[4].toLowerCase(Locale.ROOT))) plugin.msg(s, "Użycie: skrzynka open <nick online> <typ>");
-                else plugin.chests.open(t, a[4].toLowerCase(Locale.ROOT), true);
+                else plugin.chests.open(t, a[4].toLowerCase(Locale.ROOT), false);
             }
             case "klucze" -> {
-                OfflinePlayer t = a.length > 3 ? plugin.offline(a[3]) : null;
-                if (t == null) plugin.msg(s, "Użycie: skrzynka klucze <nick>");
-                else plugin.msg(s, a[3] + ": ognia <white>" + plugin.keys(t.getUniqueId(), "ognia") + "<gray>, feniksa <white>"
-                        + plugin.keys(t.getUniqueId(), "feniksa") + "<gray>, gwiazdkowa <white>" + plugin.keys(t.getUniqueId(), "gwiazdkowa"));
+                Player t = a.length > 3 ? Bukkit.getPlayerExact(a[3]) : null;
+                if (t == null) plugin.msg(s, "Użycie: skrzynka klucze <nick online>");
+                else plugin.msg(s, a[3] + " ma w ekwipunku: ognia <white>" + plugin.chests.count(t, "ognia") + "<gray>, feniksa <white>"
+                        + plugin.chests.count(t, "feniksa") + "<gray>, gwiazdkowa <white>" + plugin.chests.count(t, "gwiazdkowa"));
+            }
+            case "postaw" -> {
+                if (!(s instanceof Player p) || a.length < 4 || !Main.validChest(a[3].toLowerCase(Locale.ROOT))) {
+                    plugin.msg(s, "Użycie (w grze): skrzynka postaw <ognia|feniksa|gwiazdkowa>");
+                    return;
+                }
+                plugin.chests.place(p, a[3].toLowerCase(Locale.ROOT));
+                plugin.msg(s, "<green>Postawiono wystawę. Usuniesz ją: /gwiazdki admin skrzynka usun <gray>(stojąc obok).");
+            }
+            case "usun" -> {
+                if (!(s instanceof Player p)) return;
+                plugin.msg(s, "Usunięto elementów: " + plugin.chests.removeNearby(p));
             }
             case "edytuj", "podglad" -> {
                 if (!(s instanceof Player p) || a.length < 4 || !Main.validChest(a[3].toLowerCase(Locale.ROOT))) {
@@ -204,7 +245,7 @@ final class Commands implements TabExecutor {
                 plugin.chests.setWeight(hand, num(a[3], 10));
                 plugin.msg(s, "<green>Waga przedmiotu: " + plugin.chests.weight(hand) + " <gray>(mniejsza = rzadszy)");
             }
-            default -> plugin.msg(s, "skrzynka give|take|all|open|klucze|edytuj|podglad|waga");
+            default -> plugin.msg(s, "skrzynka give|take|all|open|klucze|postaw|usun|edytuj|podglad|waga");
         }
     }
 
@@ -216,8 +257,8 @@ final class Commands implements TabExecutor {
                 "<gold>premium <nick> <true|false>",
                 "<gold>gwiazdki|exp <nick> <dodaj|usun|ustaw> <n>",
                 "<gold>misja <nick> <dzień> <nr> | reset <nick> | info <nick>",
-                "<gold>skrzynka give|take <nick> <typ> [n] | all <typ> [n] | open <nick> <typ>",
-                "<gold>skrzynka klucze <nick> | edytuj <typ> | podglad <typ> | waga <n>",
+                "<gold>mnoznik <x> <minuty> | skrzynka give|take <nick> <typ> [n] | all <typ> [n] | open <nick> <typ>",
+                "<gold>skrzynka klucze <nick> | postaw <typ> | usun | edytuj <typ> | podglad <typ> | waga <n>",
                 "<gold>karnet komenda <1-10> <komenda|usun>"}) plugin.msg(s, l);
     }
 
@@ -225,15 +266,16 @@ final class Commands implements TabExecutor {
     public List<String> onTabComplete(CommandSender s, Command cmd, String label, String[] a) {
         boolean admin = s.hasPermission("gwiazdki.admin");
         List<String> types = List.of("ognia", "feniksa", "gwiazdkowa");
-        if (a.length == 1) return admin ? List.of("hud", "admin") : List.of("hud");
+        if (a.length == 1) return admin ? List.of("hud", "misje", "topka", "osiagniecia", "statystyki", "bonus", "skrzynki", "admin")
+                : List.of("hud", "misje", "topka", "osiagniecia", "statystyki", "bonus", "skrzynki");
         if (!admin || !a[0].equalsIgnoreCase("admin")) return List.of();
-        if (a.length == 2) return List.of("pomoc", "status", "start", "stop", "reload", "ogloszenie", "tryb", "dzien", "premium",
+        if (a.length == 2) return List.of("pomoc", "status", "start", "stop", "reload", "ogloszenie", "mnoznik", "tryb", "dzien", "premium",
                 "gwiazdki", "exp", "misja", "reset", "info", "skrzynka", "karnet");
         String sub = a[1].toLowerCase(Locale.ROOT);
         if (a.length == 3) {
             switch (sub) {
                 case "tryb": return List.of("anarchia", "skypvp");
-                case "skrzynka": return List.of("give", "take", "all", "open", "klucze", "edytuj", "podglad", "waga");
+                case "skrzynka": return List.of("give", "take", "all", "open", "klucze", "postaw", "usun", "edytuj", "podglad", "waga");
                 case "karnet": return List.of("komenda");
                 case "premium": case "gwiazdki": case "exp": case "misja": case "reset": case "info":
                     return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
@@ -245,7 +287,7 @@ final class Commands implements TabExecutor {
             if (sub.equals("premium")) return List.of("true", "false");
             if (sub.equals("skrzynka")) {
                 String c = a[2].toLowerCase(Locale.ROOT);
-                if (c.equals("all") || c.equals("edytuj") || c.equals("podglad")) return types;
+                if (c.equals("all") || c.equals("edytuj") || c.equals("podglad") || c.equals("postaw")) return types;
                 if (c.equals("give") || c.equals("take") || c.equals("open") || c.equals("klucze"))
                     return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
             }

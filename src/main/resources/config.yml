@@ -41,3 +41,13 @@ misje:
     '5': ["MIECZ:3:latwa", "FAJERWERKI:10:latwa", "CZAS:90:trudna", "PAJECZYNY_POSTAW:40:trudna"]
     '6': ["ZABOJSTWA:4:latwa", "PAJECZYNY_ZNISZCZ:15:latwa", "WALKI:18:trudna", "OBRAZENIA:350:trudna"]
     '7': ["SERIA:3:latwa", "GAPPLE:10:latwa", "CZAS:120:trudna", "BLOKI:500:trudna"]
+
+bonus-exp: 50               # codzienny bonus /gwiazdki bonus
+# Osiagniecia (na zawsze, nie resetuja sie): progi, nagroda za kazdy prog to skrzynka z listy ponizej
+osiagniecia:
+  ZABOJSTWA: [10, 50, 150]
+  WALKI: [10, 40, 100]
+  OBRAZENIA: [200, 1000, 3000]
+  CZAS: [120, 600, 1800]
+  KOXY: [20, 100, 300]
+osiagniecia-nagrody: ["ognia", "feniksa", "gwiazdkowa"]

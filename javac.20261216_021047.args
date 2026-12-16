@@ -1,0 +1,13 @@
+-proc:none
+-Xmaxerrs
+3000
+-d
+../jc
+src/main/java/pl/firestar/gwiazdki/Chests.java
+src/main/java/pl/firestar/gwiazdki/Commands.java
+src/main/java/pl/firestar/gwiazdki/Gui.java
+src/main/java/pl/firestar/gwiazdki/Hud.java
+src/main/java/pl/firestar/gwiazdki/Main.java
+src/main/java/pl/firestar/gwiazdki/Mission.java
+src/main/java/pl/firestar/gwiazdki/Tracker.java
+src/main/java/pl/firestar/gwiazdki/Type.java

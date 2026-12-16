@@ -14,6 +14,13 @@ import org.bukkit.event.entity.EntityResurrectEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.ProjectileLaunchEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.entity.EnderPearl;
+import org.bukkit.inventory.EquipmentSlot;
 
 import java.net.InetSocketAddress;
 import java.util.*;
@@ -126,12 +133,37 @@ final class Tracker implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onEat(PlayerItemConsumeEvent e) {
-        if (e.getItem().getType() == Material.ENCHANTED_GOLDEN_APPLE) plugin.advance(e.getPlayer(), Type.KOXY, 1, false);
+        Material t = e.getItem().getType();
+        if (t == Material.ENCHANTED_GOLDEN_APPLE) plugin.advance(e.getPlayer(), Type.KOXY, 1, false);
+        if (t == Material.GOLDEN_APPLE) plugin.advance(e.getPlayer(), Type.GAPPLE, 1, false);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTotem(EntityResurrectEvent e) {
         if (e.getEntity() instanceof Player p) plugin.advance(p, Type.TOTEMY, 1, false);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlace(BlockPlaceEvent e) {
+        plugin.advance(e.getPlayer(), Type.BLOKI, 1, false);
+        if (e.getBlockPlaced().getType() == Material.COBWEB) plugin.advance(e.getPlayer(), Type.PAJECZYNY_POSTAW, 1, false);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBreak(BlockBreakEvent e) {
+        if (e.getBlock().getType() == Material.COBWEB) plugin.advance(e.getPlayer(), Type.PAJECZYNY_ZNISZCZ, 1, false);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onInteract(PlayerInteractEvent e) {
+        if (e.getHand() != EquipmentSlot.HAND || e.useItemInHand() == org.bukkit.event.Event.Result.DENY) return;
+        if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
+        if (e.getItem() != null && e.getItem().getType() == Material.FIREWORK_ROCKET) plugin.advance(e.getPlayer(), Type.FAJERWERKI, 1, false);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onLaunch(ProjectileLaunchEvent e) {
+        if (e.getEntity() instanceof EnderPearl pearl && pearl.getShooter() instanceof Player p) plugin.advance(p, Type.PERLY, 1, false);
     }
 
     @EventHandler

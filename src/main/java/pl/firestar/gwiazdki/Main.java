@@ -2,7 +2,11 @@ package pl.firestar.gwiazdki;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.Particle;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -11,19 +15,47 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
-import java.time.*;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 public final class Main extends JavaPlugin {
     static final int DAYS = 7, TOTAL = 28, LEVELS = 10;
+    static final String[] CHESTS = {"ognia", "feniksa", "gwiazdkowa"};
     static final MiniMessage MM = MiniMessage.miniMessage();
+
+    private static final String SC_FROM = "abcdefghijklmnopqrstuvwxyząćęłńóśźż";
+    private static final String SC_TO = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢᴀᴄᴇʟɴᴏꜱᴢᴢ";
 
     private File dataFile;
     YamlConfiguration data;
     final Map<String, Mission> missions = new LinkedHashMap<>();
     Gui gui;
     Hud hud;
+    Chests chests;
+
+    /** Zamienia zwykly tekst na male kapitaliki (bez tagow MiniMessage!). */
+    static String sc(String s) {
+        StringBuilder b = new StringBuilder();
+        for (char c : s.toLowerCase(Locale.ROOT).toCharArray()) {
+            int i = SC_FROM.indexOf(c);
+            b.append(i >= 0 && i < SC_TO.length() ? SC_TO.charAt(i) : c);
+        }
+        return b.toString();
+    }
+
+    static boolean validChest(String id) { return Arrays.asList(CHESTS).contains(id); }
+
+    static String chestName(String id) {
+        return switch (id) {
+            case "ognia" -> "<gradient:#FF8A00:#FF2400><bold>" + sc("Skrzynka Ognia") + "</bold></gradient>";
+            case "feniksa" -> "<gradient:#FF2D75:#FF9D00><bold>" + sc("Skrzynka Feniksa") + "</bold></gradient>";
+            default -> "<gradient:#FFF27A:#7AE7FF><bold>" + sc("Skrzynka Gwiazdkowa") + "</bold></gradient>";
+        };
+    }
 
     @Override
     public void onEnable() {
@@ -31,6 +63,7 @@ public final class Main extends JavaPlugin {
         dataFile = new File(getDataFolder(), "data.yml");
         data = YamlConfiguration.loadConfiguration(dataFile);
         loadMissions();
+        chests = new Chests(this);
         gui = new Gui(this);
         hud = new Hud(this);
         Tracker tracker = new Tracker(this);
@@ -57,10 +90,23 @@ public final class Main extends JavaPlugin {
         loadMissions();
     }
 
+    String mode() {
+        String m = getConfig().getString("tryb", "anarchia").toLowerCase(Locale.ROOT);
+        return m.equals("skypvp") ? "skypvp" : "anarchia";
+    }
+
+    String modeName() { return mode().equals("skypvp") ? "SkyPvP" : "Anarchia"; }
+
+    void setMode(String mode) {
+        getConfig().set("tryb", mode);
+        saveConfig();
+        loadMissions();
+    }
+
     void loadMissions() {
         missions.clear();
         for (int d = 1; d <= DAYS; d++) {
-            List<String> list = getConfig().getStringList("misje." + d);
+            List<String> list = getConfig().getStringList("misje." + mode() + "." + d);
             for (int i = 0; i < Math.min(4, list.size()); i++) {
                 try {
                     String[] p = list.get(i).split(":");
@@ -94,16 +140,28 @@ public final class Main extends JavaPlugin {
 
     boolean active() { int d = day(); return d >= 1 && d <= DAYS; }
 
+    /** Start nowej edycji: czyści postęp, ale zostawia klucze i status Premium. */
     void start() {
         data.set("start", LocalDate.now(zone()).toString());
-        data.set("gracze", null);
+        ConfigurationSection all = data.getConfigurationSection("gracze");
+        if (all != null) {
+            for (String id : all.getKeys(false)) {
+                for (String k : new String[]{"postep", "zrobione", "gwiazdki", "exp", "odebrane", "karnet"}) {
+                    data.set("gracze." + id + "." + k, null);
+                }
+            }
+        }
         save();
     }
 
-    /** Konczy event; postep i karnet zostaja do nastepnego startu. */
     void stop() {
         if (!active()) return;
         data.set("start", LocalDate.now(zone()).minusDays(DAYS).toString());
+        save();
+    }
+
+    void setDay(int day) {
+        data.set("start", LocalDate.now(zone()).minusDays(Math.max(1, Math.min(DAYS, day)) - 1).toString());
         save();
     }
 
@@ -112,6 +170,12 @@ public final class Main extends JavaPlugin {
         ZonedDateTime now = ZonedDateTime.now(zone());
         Duration d = Duration.between(now, now.toLocalDate().plusDays(DAYS - day() + 1).atStartOfDay(zone()));
         return d.toDays() + "d " + d.toHoursPart() + "h " + d.toMinutesPart() + "min";
+    }
+
+    String untilMidnight() {
+        ZonedDateTime now = ZonedDateTime.now(zone());
+        Duration d = Duration.between(now, now.toLocalDate().plusDays(1).atStartOfDay(zone()));
+        return d.toHours() + "h " + d.toMinutesPart() + "min";
     }
 
     // ---------- dane gracza ----------
@@ -132,6 +196,10 @@ public final class Main extends JavaPlugin {
 
     boolean premium(Player p) { return p.hasPermission("gwiazdki.premium") || player(p.getUniqueId()).getBoolean("premium"); }
 
+    int keys(UUID id, String type) { return data.getInt("gracze." + id + ".klucze." + type); }
+
+    void setKeys(UUID id, String type, int n) { data.set("gracze." + id + ".klucze." + type, Math.max(0, n)); }
+
     void addStars(Player p, int n) {
         UUID id = p.getUniqueId();
         player(id).set("gwiazdki", Math.max(0, Math.min(TOTAL, stars(id) + n)));
@@ -142,19 +210,25 @@ public final class Main extends JavaPlugin {
         ConfigurationSection s = player(p.getUniqueId());
         if (stars(p.getUniqueId()) >= 14 && !s.getBoolean("odebrane.feniksa")) {
             s.set("odebrane.feniksa", true);
-            chest(p, "feniksa", "<gradient:#FF2D75:#FF9D00><bold>Skrzynka Feniksa</bold></gradient>");
+            reward(p, "feniksa");
         }
         if (stars(p.getUniqueId()) >= TOTAL && !s.getBoolean("odebrane.gwiazdkowa")) {
             s.set("odebrane.gwiazdkowa", true);
-            chest(p, "gwiazdkowa", "<gradient:#FFF27A:#7AE7FF><bold>Skrzynka Gwiazdkowa</bold></gradient>");
+            reward(p, "gwiazdkowa");
             Bukkit.broadcast(text(getConfig().getString("prefix", "") + "<yellow>" + p.getName()
                     + " <gray>zebrał wszystkie 28 gwiazdek!"));
         }
     }
 
-    private void chest(Player p, String id, String name) {
-        run(p, getConfig().getStringList("skrzynki." + id));
-        msg(p, "Zdobywasz: " + name);
+    /** Nagroda skrzynkowa: klucz (wbudowane) albo komendy GetCase. */
+    void reward(Player p, String id) {
+        if ("getcase".equalsIgnoreCase(getConfig().getString("skrzynki-tryb", "wbudowane"))) {
+            run(p, getConfig().getStringList("getcase." + id));
+            msg(p, "Zdobywasz: " + chestName(id));
+        } else {
+            setKeys(p.getUniqueId(), id, keys(p.getUniqueId(), id) + 1);
+            msg(p, "Zdobywasz klucz: " + chestName(id) + " <dark_gray>» <gray>otwórzysz w <white>/gwiazdki <gray>→ Skrzynki");
+        }
     }
 
     void run(Player p, List<String> commands) {
@@ -184,9 +258,10 @@ public final class Main extends JavaPlugin {
         else p.sendActionBar(text("<gold>" + target.type().title + " <white>" + now + "/" + target.amount()));
     }
 
-    private void complete(Player p, Mission m) {
+    void complete(Player p, Mission m) {
         UUID id = p.getUniqueId();
         ConfigurationSection s = player(id);
+        if (s.getBoolean("zrobione." + m.key())) return;
         s.set("zrobione." + m.key(), true);
         int exp = getConfig().getInt(m.easy() ? "exp-latwa" : "exp-trudna");
         s.set("exp", exp(id) + exp);
@@ -194,13 +269,16 @@ public final class Main extends JavaPlugin {
         msg(p, "<green>Ukończono misję <white>" + m.type().text(m.amount()) + "</white>! <yellow>★ "
                 + stars(id) + "/" + TOTAL + " <aqua>+" + exp + " EXP");
         p.playSound(p.getLocation(), "entity.player.levelup", 1f, 1.4f);
-        p.showTitle(net.kyori.adventure.title.Title.title(
-                text("<gradient:#FF3D00:#FFD600><bold>MISJA WYKONANA"),
+        p.showTitle(Title.title(
+                text("<gradient:#FF3D00:#FFD600><bold>" + sc("Misja wykonana")),
                 text("<yellow>★ " + stars(id) + "/" + TOTAL)));
+        Location l = p.getLocation().add(0, 1, 0);
+        p.getWorld().spawnParticle(Particle.FLAME, l, 40, 0.4, 0.6, 0.4, 0.05);
+        p.getWorld().spawnParticle(Particle.FIREWORK, l, 30, 0.5, 0.8, 0.5, 0.1);
         boolean wholeDay = missions.values().stream().filter(x -> x.day() == m.day()).allMatch(x -> done(id, x));
         if (wholeDay && !s.getBoolean("odebrane.dzien" + m.day())) {
             s.set("odebrane.dzien" + m.day(), true);
-            chest(p, "ognia", "<gradient:#FF8A00:#FF2400><bold>Skrzynka Ognia</bold></gradient>");
+            reward(p, "ognia");
         }
         save();
     }
@@ -229,8 +307,11 @@ public final class Main extends JavaPlugin {
                     .forEach(rest -> p.getWorld().dropItemNaturally(p.getLocation(), rest));
         }
         run(p, commands);
+        p.playSound(p.getLocation(), "entity.experience_orb.pickup", 1f, 1f);
         msg(p, "<green>Odebrano nagrodę za poziom " + level + "!");
     }
+
+    OfflinePlayer offline(String name) { return Bukkit.getOfflinePlayer(name); }
 
     Component text(String s) { return MM.deserialize(s); }
 

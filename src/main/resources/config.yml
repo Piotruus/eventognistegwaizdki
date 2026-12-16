@@ -1,28 +1,43 @@
+# ====== OGNISTE GWIAZDKI ======
+tryb: anarchia              # anarchia | skypvp  (zmiana: /gwiazdki admin tryb <nazwa>, gdy event nie trwa)
 strefa: Europe/Warsaw
 prefix: "<gradient:#FF3D00:#FFD600><bold>OGNISTE GWIAZDKI</bold></gradient> <dark_gray>» <gray>"
-scoreboard: true            # wylacz, jesli masz inny plugin na scoreboard (np. TAB)
+scoreboard: true            # false, jesli masz inny plugin na scoreboard (np. TAB)
 scoreboard-adres: "firestar.pl"
 exp-na-poziom: 350
 exp-latwa: 100
 exp-trudna: 150
+rzadki-waga: 5              # nagroda ze skrzynki z waga <= tej wartosci jest oglaszana na czacie
 anty-oszust:
   ten-sam-gracz-na-godzine: 3
   blokuj-to-samo-ip: true
   afk-sekundy: 180
 
-# Komendy z konsoli, {player} = nick. Wpisz tu komendy dawania kluczy z GetCase!
-skrzynki:
-  ognia: ["getcase-komenda-tutaj {player} ognia 1"]          # 4 misje z dnia
-  feniksa: ["getcase-komenda-tutaj {player} feniksa 1"]      # 14 gwiazdek
-  gwiazdkowa: ["getcase-komenda-tutaj {player} gwiazdkowa 1"] # 28 gwiazdek
+# wbudowane = skrzynki z animacja losowania w tym pluginie (nagrody: /gwiazdki admin skrzynka edytuj <typ>)
+# getcase   = zamiast klucza uruchamia komendy z sekcji getcase
+skrzynki-tryb: wbudowane
+getcase:
+  ognia: ["TUTAJ-KOMENDA-GETCASE {player} ognia 1"]
+  feniksa: ["TUTAJ-KOMENDA-GETCASE {player} feniksa 1"]
+  gwiazdkowa: ["TUTAJ-KOMENDA-GETCASE {player} gwiazdkowa 1"]
 
 # TYP:ILOSC:latwa/trudna
-# Typy: ZABOJSTWA TOPOR MIECZ KOXY STRZALY CZAS(minuty) WALKI OBRAZENIA(serca) TARCZE TOTEMY TRAFIENIA SERIA
+# Typy: ZABOJSTWA TOPOR MIECZ KOXY GAPPLE STRZALY CZAS(min) WALKI OBRAZENIA(serca) TARCZE TOTEMY
+#       TRAFIENIA SERIA FAJERWERKI PAJECZYNY_POSTAW PAJECZYNY_ZNISZCZ PERLY BLOKI
 misje:
-  '1': ["ZABOJSTWA:3:latwa", "KOXY:5:latwa", "CZAS:60:trudna", "WALKI:10:trudna"]
-  '2': ["STRZALY:10:latwa", "ZABOJSTWA:3:latwa", "CZAS:60:trudna", "OBRAZENIA:200:trudna"]
-  '3': ["TOPOR:3:latwa", "TARCZE:3:latwa", "CZAS:90:trudna", "WALKI:15:trudna"]
-  '4': ["ZABOJSTWA:4:latwa", "TOTEMY:2:latwa", "KOXY:40:trudna", "OBRAZENIA:300:trudna"]
-  '5': ["MIECZ:3:latwa", "STRZALY:15:latwa", "CZAS:90:trudna", "TRAFIENIA:300:trudna"]
-  '6': ["ZABOJSTWA:4:latwa", "TARCZE:5:latwa", "WALKI:20:trudna", "OBRAZENIA:400:trudna"]
-  '7': ["SERIA:3:latwa", "KOXY:10:latwa", "CZAS:120:trudna", "WALKI:25:trudna"]
+  anarchia:
+    '1': ["ZABOJSTWA:3:latwa", "KOXY:5:latwa", "CZAS:60:trudna", "WALKI:10:trudna"]
+    '2': ["STRZALY:10:latwa", "ZABOJSTWA:3:latwa", "CZAS:60:trudna", "OBRAZENIA:200:trudna"]
+    '3': ["TOPOR:3:latwa", "TARCZE:3:latwa", "CZAS:90:trudna", "WALKI:15:trudna"]
+    '4': ["ZABOJSTWA:4:latwa", "TOTEMY:2:latwa", "KOXY:40:trudna", "OBRAZENIA:300:trudna"]
+    '5': ["MIECZ:3:latwa", "STRZALY:15:latwa", "CZAS:90:trudna", "TRAFIENIA:300:trudna"]
+    '6': ["ZABOJSTWA:4:latwa", "TARCZE:5:latwa", "WALKI:20:trudna", "OBRAZENIA:400:trudna"]
+    '7': ["SERIA:3:latwa", "KOXY:10:latwa", "CZAS:120:trudna", "WALKI:25:trudna"]
+  skypvp:
+    '1': ["ZABOJSTWA:3:latwa", "GAPPLE:5:latwa", "CZAS:60:trudna", "PAJECZYNY_POSTAW:20:trudna"]
+    '2': ["FAJERWERKI:5:latwa", "ZABOJSTWA:3:latwa", "CZAS:60:trudna", "BLOKI:200:trudna"]
+    '3': ["PAJECZYNY_ZNISZCZ:10:latwa", "GAPPLE:8:latwa", "CZAS:90:trudna", "WALKI:12:trudna"]
+    '4': ["ZABOJSTWA:4:latwa", "PERLY:5:latwa", "BLOKI:300:trudna", "OBRAZENIA:250:trudna"]
+    '5': ["MIECZ:3:latwa", "FAJERWERKI:10:latwa", "CZAS:90:trudna", "PAJECZYNY_POSTAW:40:trudna"]
+    '6': ["ZABOJSTWA:4:latwa", "PAJECZYNY_ZNISZCZ:15:latwa", "WALKI:18:trudna", "OBRAZENIA:350:trudna"]
+    '7': ["SERIA:3:latwa", "GAPPLE:10:latwa", "CZAS:120:trudna", "BLOKI:500:trudna"]

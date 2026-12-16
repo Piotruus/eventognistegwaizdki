@@ -4,6 +4,8 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -50,6 +52,38 @@ final class Gui implements Listener {
     }
 
     private final Main plugin;
+
+    private static final String G_MAIN = "\uE100", G_MISSIONS = "\uE101", G_PASS = "\uE102";
+
+    private boolean textured() { return plugin.getConfig().getBoolean("texturepack.wlacz", false); }
+
+    private String glyphTitle(String glyph) { return "<white><font:og:gui>\uF808" + glyph + "</font>"; }
+
+    private ItemStack tex(ItemStack it, String model) {
+        if (!textured()) return it;
+        ItemMeta meta = it.getItemMeta();
+        meta.setItemModel(new NamespacedKey("og", model));
+        it.setItemMeta(meta);
+        return it;
+    }
+
+    private void skin(Menu m, Map<Integer, String> models) {
+        if (!textured()) return;
+        models.forEach((slot, model) -> {
+            ItemStack it = m.items.get(slot);
+            if (it != null) m.items.put(slot, tex(it, model));
+        });
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent e) {
+        var c = plugin.getConfig();
+        String url = c.getString("texturepack.url", "");
+        if (!textured() || url.isBlank()) return;
+        String sha = c.getString("texturepack.sha1", "");
+        if (sha.length() == 40) e.getPlayer().setResourcePack(url, sha, c.getBoolean("texturepack.wymagaj", false));
+        else e.getPlayer().setResourcePack(url);
+    }
 
     Gui(Main plugin) { this.plugin = plugin; }
 
@@ -132,7 +166,7 @@ final class Gui implements Listener {
     }
 
     private void back(Menu m, int slot, Runnable action) {
-        m.set(slot, item(Material.ARROW, t("#D7D7D7", "#8F9BB3", "Wróć"), b("Wróć do poprzedniego menu.")), c -> action.run());
+        m.set(slot, tex(item(Material.ARROW, t("#D7D7D7", "#8F9BB3", "Wróć"), b("Wróć do poprzedniego menu.")), "btn_back"), c -> action.run());
     }
 
     void closeAll() {
@@ -145,7 +179,7 @@ final class Gui implements Listener {
     void main(Player p) {
         UUID id = p.getUniqueId();
         int stars = plugin.stars(id);
-        Menu m = menu(54, t("#FF3D00", "#FFD600", "Ogniste Gwiazdki"));
+        Menu m = menu(54, textured() ? glyphTitle(G_MAIN) : t("#FF3D00", "#FFD600", "Ogniste Gwiazdki"));
         m.animate = true;
 
         m.set(4, glow(item(Material.NETHER_STAR, t("#FFE259", "#FFA751", "Twoje gwiazdki"),
@@ -180,6 +214,8 @@ final class Gui implements Listener {
 
         m.set(49, item(Material.BARRIER, t("#FF5F5F", "#C40000", "Zamknij")),
                 c -> Bukkit.getScheduler().runTask(plugin, () -> p.closeInventory()));
+        skin(m, Map.of(4, "btn_star", 10, "btn_missions", 19, "btn_rules", 28, "btn_clock",
+                16, "btn_chests", 25, "btn_pass", 34, "btn_rewards", 49, "btn_close"));
         show(p, m);
     }
 
@@ -197,7 +233,7 @@ final class Gui implements Listener {
     void missions(Player p, int day) {
         UUID id = p.getUniqueId();
         int today = plugin.active() ? plugin.day() : 0;
-        Menu m = menu(54, t("#FF6A00", "#FFD000", "Misje dnia " + day));
+        Menu m = menu(54, textured() ? glyphTitle(G_MISSIONS) : t("#FF6A00", "#FFD000", "Misje dnia " + day));
         m.animate = true;
         boolean open = day <= today;
         for (Mission x : plugin.missions.values()) {
@@ -327,11 +363,13 @@ final class Gui implements Listener {
     // ---------- karnet ----------
     private void pass(Player p) {
         UUID id = p.getUniqueId();
-        Menu m = menu(27, t("#FF2E63", "#FFC93C", "Karnet premium"));
+        Menu m = menu(27, textured() ? glyphTitle(G_PASS) : t("#FF2E63", "#FFC93C", "Karnet premium"));
         m.animate = true;
-        for (int s : new int[]{1, 3, 5, 7}) m.set(s, plain(Material.GOLD_NUGGET, "<gold>»"));
-        for (int s : new int[]{19, 21, 23, 25}) m.set(s, plain(Material.GOLD_NUGGET, "<gold>«"));
-        m.set(17, plain(Material.GOLD_NUGGET, "<gold>▼"));
+        if (!textured()) {
+            for (int s : new int[]{1, 3, 5, 7}) m.set(s, plain(Material.GOLD_NUGGET, "<gold>»"));
+            for (int s : new int[]{19, 21, 23, 25}) m.set(s, plain(Material.GOLD_NUGGET, "<gold>«"));
+            m.set(17, plain(Material.GOLD_NUGGET, "<gold>▼"));
+        }
         for (int i = 0; i < 10; i++) {
             int level = i + 1;
             ItemStack[] rewards = plugin.passItems(level);

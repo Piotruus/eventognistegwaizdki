@@ -51,3 +51,11 @@ osiagniecia:
   CZAS: [120, 600, 1800]
   KOXY: [20, 100, 300]
 osiagniecia-nagrody: ["ognia", "feniksa", "gwiazdkowa"]
+
+# Paczka zasobow z ramkami GUI i przyciskami (plik OgnisteGwiazdki-Pack.zip)
+# wlacz: true TYLKO gdy gracze maja paczke (wyslij ja automatycznie: wpisz url i sha1)
+texturepack:
+  wlacz: false
+  url: ""
+  sha1: ""
+  wymagaj: false

@@ -2,6 +2,8 @@ package pl.firestar.gwiazdki;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.title.Title;
+import java.time.Duration;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.FireworkEffect;
@@ -64,6 +66,15 @@ final class Chests implements Listener {
         };
     }
 
+    /** Własny model skrzynki z texturepacka (tylko gdy texturepack włączony). */
+    ItemStack skin(ItemStack it, String id) {
+        if (!plugin.getConfig().getBoolean("texturepack.wlacz", false)) return it;
+        ItemMeta meta = it.getItemMeta();
+        meta.setItemModel(new NamespacedKey("og", "chest_" + id));
+        it.setItemMeta(meta);
+        return it;
+    }
+
     ItemStack item(String id, int n) {
         ItemStack it = new ItemStack(icon(id), Math.max(1, n));
         ItemMeta meta = it.getItemMeta();
@@ -76,7 +87,7 @@ final class Chests implements Listener {
         meta.setEnchantmentGlintOverride(true);
         meta.getPersistentDataContainer().set(idKey, PersistentDataType.STRING, id);
         it.setItemMeta(meta);
-        return it;
+        return skin(it, id);
     }
 
     String idOf(ItemStack it) {
@@ -168,7 +179,7 @@ final class Chests implements Listener {
         Location base = p.getLocation().getBlock().getLocation().add(0.5, 0, 0.5);
         String typ = "og_typ_" + id;
         w.spawn(base.clone().add(0, 1.3, 0), ItemDisplay.class, d -> {
-            d.setItemStack(new ItemStack(icon(id)));
+            d.setItemStack(skin(new ItemStack(icon(id)), id));
             d.setPersistent(true);
             d.addScoreboardTag(TAG);
             d.addScoreboardTag(typ);
@@ -285,16 +296,64 @@ final class Chests implements Listener {
         return true;
     }
 
+    private record Theme(Color a, Color b, Color fade, Particle main, Particle spark, String hex) {}
+
+    private Theme theme(String id) {
+        return switch (id) {
+            case "ognia" -> new Theme(Color.ORANGE, Color.RED, Color.YELLOW, Particle.FLAME, Particle.LAVA, "#FF9A3C");
+            case "feniksa" -> new Theme(Color.fromRGB(0xFF3C3C), Color.fromRGB(0xFFC93C), Color.ORANGE, Particle.FLAME, Particle.FIREWORK, "#FF5A3C");
+            default -> new Theme(Color.YELLOW, Color.WHITE, Color.ORANGE, Particle.END_ROD, Particle.FIREWORK, "#FFD84A");
+        };
+    }
+
+    private void spin(ItemDisplay d, float angle, float scale, float lift) {
+        d.setInterpolationDelay(0);
+        d.setInterpolationDuration(2);
+        d.setTransformation(new Transformation(new Vector3f(0, lift, 0), new AxisAngle4f(angle, 0, 1, 0),
+                new Vector3f(scale, scale, scale), new AxisAngle4f(0, 0, 0, 1)));
+    }
+
+    private static String bar(int filled, int total) {
+        return "<dark_gray>[<gold>" + "█".repeat(Math.max(0, filled)) + "<gray>" + "░".repeat(Math.max(0, total - filled)) + "<dark_gray>]";
+    }
+
+    private void fireworks(Location l, Theme th, int count) {
+        for (int i = 0; i < count; i++) {
+            Location at = l.clone().add((Math.random() - 0.5) * 2, 0.5 + i * 0.3, (Math.random() - 0.5) * 2);
+            Firework fw = l.getWorld().spawn(at, Firework.class);
+            FireworkMeta meta = fw.getFireworkMeta();
+            meta.addEffect(FireworkEffect.builder().with(i % 2 == 0 ? FireworkEffect.Type.STAR : FireworkEffect.Type.BALL_LARGE)
+                    .withColor(th.a(), th.b()).withFade(th.fade()).flicker(true).trail(true).build());
+            meta.setPower(0);
+            fw.setFireworkMeta(meta);
+            fw.detonate();
+        }
+    }
+
     private void animate(Player p, String id, List<ItemStack> loot, ItemStack win, ItemStack gift) {
         final int n = 34;
         List<ItemStack> strip = new ArrayList<>();
         for (int i = 0; i < n; i++) strip.add(clean(roll(loot)));
         strip.set(n - 5, gift.clone());
 
+        final Theme th = theme(id);
+        final World w = p.getWorld();
+        org.bukkit.util.Vector dir = p.getEyeLocation().getDirection().setY(0);
+        if (dir.lengthSquared() < 1e-4) dir = new org.bukkit.util.Vector(0, 0, 1);
+        dir.normalize();
+        final Location base = p.getLocation().clone().add(dir.multiply(2.6));
+        final Location center = base.clone().add(0, 1.3, 0);
+        final ItemDisplay disp = w.spawn(center, ItemDisplay.class, d -> {
+            d.setItemStack(skin(new ItemStack(icon(id)), id));
+            d.setPersistent(false);
+            d.setBrightness(new Display.Brightness(15, 15));
+            d.setViewRange(2f);
+        });
+        spin(disp, 0, 0.3f, 0);
+
         Gui.Menu m = plugin.gui.menu(27, Gui.t("#FF9A3C", "#FF3C3C", "Otwieranie"));
-        ItemStack chestIcon = Gui.plain(icon(id), Main.chestName(id));
-        p.openInventory(m.inv);
-        final int[] shake = {13, 12, 13, 14};
+        final int charge = 46;
+        final Component chestName = plugin.text(Main.chestName(id));
 
         new BukkitRunnable() {
             int tick = 0, k = 0, wait = 0;
@@ -302,34 +361,74 @@ final class Chests implements Listener {
 
             @Override
             public void run() {
-                if (!p.isOnline() || p.getOpenInventory().getTopInventory() != m.inv) {
-                    finish(p, id, win, gift);
+                if (!p.isOnline()) {
+                    disp.remove();
+                    finish(p, id, win, gift, base, th, null);
                     cancel();
                     return;
                 }
                 if (!roulette) {
-                    if (tick % 4 == 0) {
-                        for (int s = 12; s <= 14; s++) m.inv.setItem(s, null);
-                        m.inv.setItem(shake[(tick / 4) % 4], chestIcon);
-                        p.playSound(p.getLocation(), "block.note_block.hat", 0.8f, 0.6f + tick * 0.03f);
-                        p.getWorld().spawnParticle(Particle.FLAME, p.getLocation().add(0, 1, 0), 6, 0.3, 0.5, 0.3, 0.02);
+                    // ---- faza 1: ladowanie ----
+                    double t = tick / (double) charge;
+                    float angle = (float) (tick * tick * 0.012);
+                    float scale = (float) (0.45 + 1.25 * t);
+                    float lift = (float) (Math.sin(tick * 0.3) * 0.06);
+                    if (tick % 2 == 0) spin(disp, angle, scale, lift);
+                    // helisa czastek
+                    for (int a = 0; a < 3; a++) {
+                        double ang = tick * 0.55 + a * (Math.PI * 2 / 3);
+                        double rad = 1.5 - t * 0.7;
+                        double y = 0.1 + t * 2.3;
+                        w.spawnParticle(th.main(), base.clone().add(Math.cos(ang) * rad, y, Math.sin(ang) * rad), 1, 0, 0, 0, 0);
                     }
+                    if (tick % 3 == 0) w.spawnParticle(th.spark(), center, 2, 0.4, 0.4, 0.4, 0.02);
+                    if (tick % 4 == 0) {
+                        p.playSound(center, "block.note_block.chime", 0.9f, 0.5f + (float) t * 1.5f);
+                        p.playSound(center, "block.note_block.bass", 0.7f, 0.5f + (float) t);
+                    }
+                    if (tick == 0) p.playSound(center, "block.beacon.activate", 0.8f, 1.6f);
+                    int filled = (int) Math.round(t * 20);
+                    p.sendActionBar(plugin.text(th.hex() == null ? "" : "<" + th.hex() + ">" + Main.sc("Otwieranie") + " " + bar(filled, 20)));
+                    if (tick % 10 == 0) p.addPotionEffect(new org.bukkit.potion.PotionEffect(
+                            org.bukkit.potion.PotionEffectType.SLOWNESS, 14, 9, false, false, false));
                     tick++;
-                    if (tick >= 28) {
+                    if (tick >= charge) {
                         roulette = true;
+                        spin(disp, 0, 2.1f, 0.25f);
+                        w.spawnParticle(Particle.EXPLOSION, center, 1);
+                        w.spawnParticle(th.spark(), center, 80, 0.7, 0.7, 0.7, 0.18);
+                        w.spawnParticle(th.main(), center, 60, 0.5, 0.5, 0.5, 0.12);
+                        p.playSound(center, "block.chest.open", 1.2f, 0.9f);
+                        p.playSound(center, "entity.firework_rocket.blast", 1f, 1f);
+                        p.playSound(center, "entity.player.levelup", 0.7f, 0.6f);
+                        p.showTitle(Title.title(chestName, plugin.text("<gray>" + Main.sc("Losowanie nagrody..."))
+                                , Title.Times.times(Duration.ZERO, Duration.ofMillis(1500), Duration.ofMillis(300))));
+                        p.openInventory(m.inv);
                         for (int s = 12; s <= 14; s++) m.inv.setItem(s, null);
                         m.inv.setItem(4, Gui.plain(Material.HOPPER, "<yellow>▼"));
                         m.inv.setItem(22, Gui.plain(Material.HOPPER, "<yellow>▲"));
-                        p.playSound(p.getLocation(), "block.chest.open", 1f, 1f);
                     }
                     return;
                 }
-                if (--wait > 0) return;
+                // ---- faza 2: ruletka ----
+                if (p.getOpenInventory().getTopInventory() != m.inv) {
+                    disp.remove();
+                    finish(p, id, win, gift, base, th, null);
+                    cancel();
+                    return;
+                }
+                if (--wait > 0) {
+                    if (tick++ % 3 == 0) w.spawnParticle(th.main(), center, 2, 0.5, 0.5, 0.5, 0.02);
+                    return;
+                }
                 for (int j = 0; j < 9; j++) m.inv.setItem(9 + j, strip.get(k + j));
                 p.playSound(p.getLocation(), "ui.button.click", 0.6f, 0.8f + Math.min(1.0f, k * 0.04f));
+                w.spawnParticle(th.spark(), center, 3, 0.4, 0.4, 0.4, 0.05);
+                spin(disp, (float) (k * 0.5), 2.1f - Math.min(0.6f, k * 0.02f), 0.25f);
                 if (k >= n - 9) {
-                    finish(p, id, win, gift);
                     cancel();
+                    p.closeInventory();
+                    finish(p, id, win, gift, base, th, disp);
                     return;
                 }
                 k++;
@@ -338,25 +437,44 @@ final class Chests implements Listener {
         }.runTaskTimer(plugin, 1L, 1L);
     }
 
-    private void finish(Player p, String id, ItemStack win, ItemStack gift) {
+    private void finish(Player p, String id, ItemStack win, ItemStack gift, Location base, Theme th, ItemDisplay disp) {
         busy.remove(p.getUniqueId());
+        boolean rare = weight(win) <= plugin.getConfig().getInt("rzadki-waga", 5);
+        Component name = label(gift).decoration(TextDecoration.ITALIC, false);
+        Location center = base.clone().add(0, 1.4, 0);
+        World w = base.getWorld();
+        if (disp != null && disp.isValid()) {
+            disp.setItemStack(gift.clone());
+            spin(disp, 0, 1.3f, 0.5f);
+            w.spawnParticle(th.spark(), center, 120, 0.8, 0.8, 0.8, 0.2);
+            w.spawnParticle(Particle.TOTEM_OF_UNDYING, center, 60, 0.6, 0.8, 0.6, 0.3);
+            // wirujacy nagroda przez 3 s
+            new BukkitRunnable() {
+                int t = 0;
+                @Override public void run() {
+                    if (!disp.isValid()) { cancel(); return; }
+                    if (t >= 70) { disp.remove(); cancel(); return; }
+                    if (t % 2 == 0) spin(disp, (float) (t * 0.2), 1.3f, (float) (0.5 + Math.sin(t * 0.2) * 0.1));
+                    w.spawnParticle(th.main(), center.clone().add(Math.cos(t * 0.4) * 0.9, (t % 20) * 0.05, Math.sin(t * 0.4) * 0.9), 1, 0, 0, 0, 0);
+                    t++;
+                }
+            }.runTaskTimer(plugin, 1L, 1L);
+        }
         if (!p.isOnline()) return;
-        Component name = label(gift);
         p.sendMessage(plugin.text(plugin.getConfig().getString("prefix", "") + "<gray>Wylosowano: <yellow>" + gift.getAmount() + "x ")
-                .append(name.decoration(TextDecoration.ITALIC, false)));
-        p.playSound(p.getLocation(), "entity.player.levelup", 1f, 1f);
-        p.getWorld().spawnParticle(Particle.FLAME, p.getLocation().add(0, 1, 0), 40, 0.5, 0.8, 0.5, 0.06);
-        Firework fw = p.getWorld().spawn(p.getLocation(), Firework.class);
-        FireworkMeta meta = fw.getFireworkMeta();
-        meta.addEffect(FireworkEffect.builder().with(FireworkEffect.Type.STAR)
-                .withColor(Color.ORANGE, Color.YELLOW).withFade(Color.RED).flicker(true).build());
-        meta.setPower(0);
-        fw.setFireworkMeta(meta);
-        fw.detonate();
-        if (weight(win) <= plugin.getConfig().getInt("rzadki-waga", 5)) {
+                .append(name));
+        p.showTitle(Title.title(name, plugin.text((rare ? "<gold><bold>" + Main.sc("Rzadka nagroda!") : "<gray>" + Main.sc("Gratulacje!"))
+                        + " <yellow>x" + gift.getAmount()),
+                Title.Times.times(Duration.ofMillis(150), Duration.ofMillis(2600), Duration.ofMillis(500))));
+        p.playSound(center, "entity.player.levelup", 1f, 1f);
+        p.playSound(center, "entity.firework_rocket.twinkle", 1f, 1f);
+        fireworks(base, th, rare ? 4 : 1);
+        if (rare) {
+            p.playSound(center, "ui.toast.challenge_complete", 1f, 1f);
+            w.strikeLightningEffect(base);
             Bukkit.broadcast(plugin.text(plugin.getConfig().getString("prefix", "") + "<yellow>" + p.getName()
                     + " <gray>wylosował z " + Main.chestName(id) + "<gray>: <yellow>" + gift.getAmount() + "x ")
-                    .append(name.decoration(TextDecoration.ITALIC, false)));
+                    .append(name));
         }
     }
 }

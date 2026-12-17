@@ -263,8 +263,8 @@ final class Gui implements Listener {
         String[] need = {"4 misje z jednego dnia", "14 gwiazdek", "28 gwiazdek"};
         for (int i = 0; i < 3; i++) {
             String cid = Main.CHESTS[i];
-            ItemStack it = item(Chests.icon(cid), Main.chestName(cid), b("Zdobywasz za: <white>" + need[i]),
-                    b("Dostajesz ją jako przedmiot."), b("Otwierasz PPM z skrzynką w ręce."), "", click("aby zobaczyć nagrody"));
+            ItemStack it = plugin.chests.skin(item(Chests.icon(cid), Main.chestName(cid), b("Zdobywasz za: <white>" + need[i]),
+                    b("Dostajesz ją jako przedmiot."), b("Otwierasz PPM z skrzynką w ręce."), "", click("aby zobaczyć nagrody")), cid);
             m.set(slots[i], i == 2 ? glow(it) : it, c -> preview(p, cid, () -> chests(p)));
         }
         back(m, 22, () -> main(p));
@@ -438,8 +438,8 @@ final class Gui implements Listener {
         Material[] icons = {Material.CHEST, Material.ENDER_CHEST, Material.RED_SHULKER_BOX};
         for (int i = 0; i < 3; i++) {
             String cid = Main.CHESTS[i];
-            m.set(slots[i], item(icons[i], Main.chestName(cid), b("Przedmiotów: <white>" + plugin.chests.loot(cid).size()), "",
-                    click("aby edytować <dark_gray>(lewy)"), click("aby zobaczyć <dark_gray>(prawy)")), c -> {
+            m.set(slots[i], plugin.chests.skin(item(icons[i], Main.chestName(cid), b("Przedmiotów: <white>" + plugin.chests.loot(cid).size()), "",
+                    click("aby edytować <dark_gray>(lewy)"), click("aby zobaczyć <dark_gray>(prawy)")), cid), c -> {
                 if (c.isRightClick()) preview(p, cid, () -> chestAdmin(p));
                 else editLoot(p, cid);
             });
@@ -553,8 +553,8 @@ final class Gui implements Listener {
         int[] cs = {19, 21, 23};
         for (int i = 0; i < 3; i++) {
             String cid = Main.CHESTS[i];
-            m.set(cs[i], item(Chests.icon(cid), Main.chestName(cid), b("W ekwipunku: <yellow>" + plugin.chests.count(target, cid)),
-                    b("Lewy: daj 1  Prawy: zabierz 1")), c -> {
+            m.set(cs[i], plugin.chests.skin(item(Chests.icon(cid), Main.chestName(cid), b("W ekwipunku: <yellow>" + plugin.chests.count(target, cid)),
+                    b("Lewy: daj 1  Prawy: zabierz 1")), cid), c -> {
                 if (c.isRightClick()) plugin.chests.take(target, cid, 1);
                 else plugin.chests.give(target, cid, 1);
                 manage(admin, target);

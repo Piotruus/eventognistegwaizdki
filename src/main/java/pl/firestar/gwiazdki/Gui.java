@@ -78,6 +78,10 @@ final class Gui implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent e) {
         var c = plugin.getConfig();
+        if (textured() && plugin.pack != null) {
+            e.getPlayer().setResourcePack(plugin.pack.url, plugin.pack.sha1, c.getBoolean("texturepack.wymagaj", false));
+            return;
+        }
         String url = c.getString("texturepack.url", "");
         if (!textured() || url.isBlank()) return;
         String sha = c.getString("texturepack.sha1", "");

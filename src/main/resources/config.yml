@@ -52,10 +52,15 @@ osiagniecia:
   KOXY: [20, 100, 300]
 osiagniecia-nagrody: ["ognia", "feniksa", "gwiazdkowa"]
 
-# Paczka zasobow z ramkami GUI i przyciskami (plik OgnisteGwiazdki-Pack.zip)
-# wlacz: true TYLKO gdy gracze maja paczke (wyslij ja automatycznie: wpisz url i sha1)
+# Paczka zasobow (ramki GUI i przyciski) jest WBUDOWANA w plugin - nic nie wgrywasz.
+# Plugin sam ja wystawia graczom przez wlasny mini serwer HTTP.
+# Wymaga: otwartego portu TCP (domyslnie 8123) na hostingu i wpisania adresu serwera.
 texturepack:
   wlacz: false
+  wbudowana: true
+  adres: ""                 # publiczne IP lub domena serwera, np. "play.firestar.pl"
+  port: 8123
+  wymagaj: false
+  # Alternatywa: wbudowana: false i wlasny link do zipa
   url: ""
   sha1: ""
-  wymagaj: false

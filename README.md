@@ -7,6 +7,9 @@ Tryby: **anarchia** i **skypvp** (config: `tryb`, albo `/gwiazdki admin tryb <na
 2. Zakładka **Actions** -> **Build** -> poczekaj na zielony ptaszek.
 3. Pobierz artefakt **OgnisteGwiazdki** (zip z .jar), wrzuć .jar do `plugins/`.
 
+## Paczka zasobów
+Jest wbudowana w plugin. W config.yml: `texturepack.wlacz: true`, `adres` (IP lub domena), otwórz port `8123` TCP. Bez tego GUI działa w zwykłym stylu.
+
 ## Skrzynki
 Gracze dostają skrzynki jako przedmioty (PPM = otwarcie z animacją). Wystawa w świecie: `/gwiazdki admin skrzynka postaw <typ>` (usuń: stań obok i `skrzynka usun`).
 

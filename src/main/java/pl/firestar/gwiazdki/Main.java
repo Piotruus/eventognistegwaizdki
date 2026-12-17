@@ -36,6 +36,7 @@ public final class Main extends JavaPlugin {
     Gui gui;
     Hud hud;
     Chests chests;
+    PackServer pack;
     double expMult = 1.0;
     long expMultUntil = 0;
 
@@ -70,6 +71,19 @@ public final class Main extends JavaPlugin {
         hud = new Hud(this);
         Tracker tracker = new Tracker(this);
         Commands commands = new Commands(this);
+        if (getConfig().getBoolean("texturepack.wlacz", false) && getConfig().getBoolean("texturepack.wbudowana", true)) {
+            if (getConfig().getString("texturepack.adres", "").isBlank()) {
+                getLogger().warning("texturepack.adres jest pusty - wpisz IP lub domene serwera, inaczej paczka nie zadziala.");
+            } else {
+                try {
+                    pack = new PackServer();
+                    pack.start(this);
+                } catch (Throwable t) {
+                    pack = null;
+                    getLogger().warning("Nie uruchomiono serwera paczki (port zajety lub brak modulu HTTP): " + t.getMessage());
+                }
+            }
+        }
         getServer().getPluginManager().registerEvents(gui, this);
         getServer().getPluginManager().registerEvents(tracker, this);
         getServer().getPluginManager().registerEvents(chests, this);
@@ -85,6 +99,7 @@ public final class Main extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (pack != null) pack.stop();
         if (gui != null) gui.closeAll();
         if (data != null) save();
     }

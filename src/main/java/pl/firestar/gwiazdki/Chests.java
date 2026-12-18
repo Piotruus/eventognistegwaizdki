@@ -67,10 +67,12 @@ final class Chests implements Listener {
     }
 
     /** Własny model skrzynki z texturepacka (tylko gdy texturepack włączony). */
-    ItemStack skin(ItemStack it, String id) {
+    ItemStack skin(ItemStack it, String id) { return skin(it, id, false); }
+
+    ItemStack skin(ItemStack it, String id, boolean open) {
         if (!plugin.getConfig().getBoolean("texturepack.wlacz", false)) return it;
         ItemMeta meta = it.getItemMeta();
-        meta.setItemModel(new NamespacedKey("og", "chest_" + id));
+        meta.setItemModel(new NamespacedKey("og", "chest_" + id + (open ? "_open" : "")));
         it.setItemMeta(meta);
         return it;
     }
@@ -349,7 +351,7 @@ final class Chests implements Listener {
             d.setBrightness(new Display.Brightness(15, 15));
             d.setViewRange(2f);
         });
-        spin(disp, 0, 0.3f, 0);
+        spin(disp, 0, 0.4f, 0);
 
         Gui.Menu m = plugin.gui.menu(27, Gui.t("#FF9A3C", "#FF3C3C", "Otwieranie"));
         final int charge = 46;
@@ -371,7 +373,7 @@ final class Chests implements Listener {
                     // ---- faza 1: ladowanie ----
                     double t = tick / (double) charge;
                     float angle = (float) (tick * tick * 0.012);
-                    float scale = (float) (0.45 + 1.25 * t);
+                    float scale = (float) (0.4 + 0.8 * t);
                     float lift = (float) (Math.sin(tick * 0.3) * 0.06);
                     if (tick % 2 == 0) spin(disp, angle, scale, lift);
                     // helisa czastek
@@ -394,7 +396,8 @@ final class Chests implements Listener {
                     tick++;
                     if (tick >= charge) {
                         roulette = true;
-                        spin(disp, 0, 2.1f, 0.25f);
+                        disp.setItemStack(skin(new ItemStack(icon(id)), id, true));
+                        spin(disp, 0, 1.5f, 0.15f);
                         w.spawnParticle(Particle.EXPLOSION, center, 1);
                         w.spawnParticle(th.spark(), center, 80, 0.7, 0.7, 0.7, 0.18);
                         w.spawnParticle(th.main(), center, 60, 0.5, 0.5, 0.5, 0.12);
@@ -424,7 +427,7 @@ final class Chests implements Listener {
                 for (int j = 0; j < 9; j++) m.inv.setItem(9 + j, strip.get(k + j));
                 p.playSound(p.getLocation(), "ui.button.click", 0.6f, 0.8f + Math.min(1.0f, k * 0.04f));
                 w.spawnParticle(th.spark(), center, 3, 0.4, 0.4, 0.4, 0.05);
-                spin(disp, (float) (k * 0.5), 2.1f - Math.min(0.6f, k * 0.02f), 0.25f);
+                spin(disp, (float) (k * 0.15), 1.5f - Math.min(0.3f, k * 0.01f), 0.15f);
                 if (k >= n - 9) {
                     cancel();
                     p.closeInventory();

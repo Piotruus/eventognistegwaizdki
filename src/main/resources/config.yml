@@ -7,6 +7,10 @@ scoreboard-adres: "firestar.pl"
 exp-na-poziom: 350
 exp-latwa: 100
 exp-trudna: 150
+zar-latwa: 10                 # Zar (waluta sklepu) za latwa misje
+zar-trudna: 25                # Zar za trudna misje
+zar-dzien: 30                 # Zar za komplet 4 misji z dnia
+zar-bonus: 15                 # Zar za codzienny bonus
 limit-gwiazdkowa: 3          # ile Skrzynek Gwiazdkowych max moze zdobyc gracz w jednym evencie (28 gwiazdek / seria 7 dni / karnet lvl 10)
 rzadki-waga: 5              # nagroda ze skrzynki z waga <= tej wartosci jest oglaszana na czacie
 anty-oszust:

@@ -5,6 +5,7 @@ import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.Particle;
 import org.bukkit.configuration.ConfigurationSection;
@@ -165,7 +166,7 @@ public final class Main extends JavaPlugin {
         ConfigurationSection all = data.getConfigurationSection("gracze");
         if (all != null) {
             for (String id : all.getKeys(false)) {
-                for (String k : new String[]{"postep", "zrobione", "gwiazdki", "exp", "odebrane", "karnet", "serie", "gw"}) {
+                for (String k : new String[]{"postep", "zrobione", "gwiazdki", "exp", "odebrane", "karnet", "serie", "gw", "kupione"}) {
                     data.set("gracze." + id + "." + k, null);
                 }
             }
@@ -240,6 +241,76 @@ public final class Main extends JavaPlugin {
     }
 
     /** Nagroda skrzynkowa: klucz (wbudowane) albo komendy GetCase. */
+    // ---------- Zar (waluta eventu) ----------
+    int zar(UUID id) { return player(id).getInt("zar"); }
+
+    void addZar(UUID id, int n) { player(id).set("zar", Math.max(0, zar(id) + n)); }
+
+    boolean setting(UUID id, String key) { return player(id).getBoolean("ust." + key, true); }
+
+    void toggleSetting(UUID id, String key) { player(id).set("ust." + key, !setting(id, key)); save(); }
+
+    // ---------- Sklep Zaru ----------
+    private int nextShopNr() {
+        ConfigurationSection sec = data.getConfigurationSection("sklep");
+        int max = 0;
+        if (sec != null) for (String k : sec.getKeys(false)) { try { max = Math.max(max, Integer.parseInt(k)); } catch (NumberFormatException ignored) { } }
+        return max + 1;
+    }
+
+    int addShop(ItemStack it, int price, int limit, String chest, int amount) {
+        int n = nextShopNr();
+        data.set("sklep." + n + ".przedmiot", it);
+        data.set("sklep." + n + ".cena", Math.max(1, price));
+        data.set("sklep." + n + ".limit", Math.max(0, limit));
+        if (chest != null) { data.set("sklep." + n + ".skrzynka", chest); data.set("sklep." + n + ".ilosc", Math.max(1, amount)); }
+        save();
+        return n;
+    }
+
+    /** Numery pozycji sklepu (rosnaco). Przy pierwszym uzyciu wstawia domyslne. */
+    List<Integer> shopNrs() {
+        if (!data.contains("sklep")) {
+            addShop(new ItemStack(Material.GOLDEN_APPLE, 3), 30, 0, null, 0);
+            addShop(new ItemStack(Material.EXPERIENCE_BOTTLE, 16), 25, 0, null, 0);
+            addShop(new ItemStack(Material.FIREWORK_ROCKET, 32), 20, 0, null, 0);
+            addShop(new ItemStack(Material.DIAMOND, 4), 80, 0, null, 0);
+            addShop(new ItemStack(Material.TOTEM_OF_UNDYING, 1), 120, 3, null, 0);
+            addShop(new ItemStack(Material.NETHERITE_INGOT, 1), 250, 2, null, 0);
+            addShop(new ItemStack(Chests.icon("ognia")), 150, 3, "ognia", 1);
+            addShop(new ItemStack(Chests.icon("feniksa")), 500, 1, "feniksa", 1);
+        }
+        List<Integer> out = new ArrayList<>();
+        ConfigurationSection sec = data.getConfigurationSection("sklep");
+        if (sec != null) for (String k : sec.getKeys(false)) { try { out.add(Integer.parseInt(k)); } catch (NumberFormatException ignored) { } }
+        Collections.sort(out);
+        return out;
+    }
+
+    void buy(Player p, int nr) {
+        ConfigurationSection sec = data.getConfigurationSection("sklep." + nr);
+        if (sec == null) { msg(p, "<red>Tej pozycji już nie ma."); return; }
+        UUID id = p.getUniqueId();
+        ConfigurationSection s = player(id);
+        int price = sec.getInt("cena"), limit = sec.getInt("limit"), bought = s.getInt("kupione." + nr);
+        if (limit > 0 && bought >= limit) { msg(p, "<red>Osiągnąłeś limit zakupu tej pozycji (" + limit + ")."); return; }
+        if (zar(id) < price) { msg(p, "<red>Za mało Żaru: masz <white>" + zar(id) + "<red>, potrzeba <white>" + price + "<red>."); return; }
+        String ch = sec.getString("skrzynka");
+        if ("gwiazdkowa".equals(ch)) { msg(p, "<red>Tej skrzynki nie da się kupić."); return; }
+        s.set("zar", zar(id) - price);
+        s.set("kupione." + nr, bought + 1);
+        if (ch != null && validChest(ch)) chests.give(p, ch, sec.getInt("ilosc", 1));
+        else {
+            ItemStack it = sec.getItemStack("przedmiot");
+            if (it != null) p.getInventory().addItem(it.clone()).values()
+                    .forEach(rest -> p.getWorld().dropItemNaturally(p.getLocation(), rest));
+        }
+        save();
+        p.playSound(p.getLocation(), "entity.experience_orb.pickup", 1f, 1.2f);
+        p.playSound(p.getLocation(), "block.amethyst_block.chime", 1f, 1.5f);
+        msg(p, "<green>Zakupiono! <gold>-" + price + " Żaru <gray>(zostało " + zar(id) + ")");
+    }
+
     int gwLimit() { return getConfig().getInt("limit-gwiazdkowa", 3); }
 
     int gwDone(UUID id) { return player(id).getInt("gw.zdobyte"); }
@@ -299,18 +370,21 @@ public final class Main extends JavaPlugin {
         int exp = (int) Math.round(getConfig().getInt(m.easy() ? "exp-latwa" : "exp-trudna") * mult());
         s.set("exp", exp(id) + exp);
         addStars(p, 1);
+        int zarGain = getConfig().getInt(m.easy() ? "zar-latwa" : "zar-trudna", m.easy() ? 10 : 25);
+        addZar(id, zarGain);
         msg(p, "<green>Ukończono misję <white>" + m.type().text(m.amount()) + "</white>! <yellow>★ "
-                + stars(id) + "/" + TOTAL + " <aqua>+" + exp + " EXP");
-        p.playSound(p.getLocation(), "entity.player.levelup", 1f, 1.4f);
-        p.showTitle(Title.title(
+                + stars(id) + "/" + TOTAL + " <aqua>+" + exp + " EXP <gold>+" + zarGain + " Żaru");
+        if (setting(id, "dzwieki")) p.playSound(p.getLocation(), "entity.player.levelup", 1f, 1.4f);
+        if (setting(id, "tytuly")) p.showTitle(Title.title(
                 text("<gradient:#FF3D00:#FFD600><bold>" + sc("Misja wykonana")),
-                text("<yellow>★ " + stars(id) + "/" + TOTAL)));
+                text("<yellow>★ " + stars(id) + "/" + TOTAL + " <gold>+" + zarGain + " Żaru")));
         Location l = p.getLocation().add(0, 1, 0);
         p.getWorld().spawnParticle(Particle.FLAME, l, 40, 0.4, 0.6, 0.4, 0.05);
         p.getWorld().spawnParticle(Particle.FIREWORK, l, 30, 0.5, 0.8, 0.5, 0.1);
         boolean wholeDay = missions.values().stream().filter(x -> x.day() == m.day()).allMatch(x -> done(id, x));
         if (wholeDay && !s.getBoolean("odebrane.dzien" + m.day())) {
             s.set("odebrane.dzien" + m.day(), true);
+            addZar(id, getConfig().getInt("zar-dzien", 30));
             reward(p, "ognia");
             if (m.day() == day()) {
                 s.set("serie.dzien" + m.day(), true);
@@ -369,9 +443,11 @@ public final class Main extends JavaPlugin {
         int exp = getConfig().getInt("bonus-exp", 50);
         s.set("bonus", today);
         s.set("exp", exp(p.getUniqueId()) + exp);
+        int zb = getConfig().getInt("zar-bonus", 15);
+        addZar(p.getUniqueId(), zb);
         save();
         p.playSound(p.getLocation(), "entity.experience_orb.pickup", 1f, 1f);
-        msg(p, "<green>Codzienny bonus: <aqua>+" + exp + " EXP");
+        msg(p, "<green>Codzienny bonus: <aqua>+" + exp + " EXP <gold>+" + zb + " Żaru");
     }
 
     void claimAchievement(Player p, Type t, int tier) {

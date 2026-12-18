@@ -3,6 +3,7 @@ package pl.firestar.gwiazdki;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -53,9 +54,12 @@ final class Gui implements Listener {
 
     private final Main plugin;
 
-    private static final String G_MAIN = "\uE100", G_MISSIONS = "\uE101", G_PASS = "\uE102";
+    private static final String G_MAIN = "\uE100", G_MISSIONS = "\uE101", G_PASS = "\uE102", G_CHESTS = "\uE103", G_TOPKA = "\uE104",
+            G_ACHV = "\uE105", G_STATS = "\uE106", G_SHOP = "\uE107", G_INFO = "\uE108", G_SET = "\uE109", G_PREV = "\uE10A";
 
     private boolean textured() { return plugin.getConfig().getBoolean("texturepack.wlacz", false); }
+
+    private String ttl(String glyph, String fallback) { return textured() ? glyphTitle(glyph) : fallback; }
 
     private String glyphTitle(String glyph) { return "<white><font:og:gui>\uF808" + glyph + "</font>"; }
 
@@ -183,43 +187,53 @@ final class Gui implements Listener {
     void main(Player p) {
         UUID id = p.getUniqueId();
         int stars = plugin.stars(id);
-        Menu m = menu(54, textured() ? glyphTitle(G_MAIN) : t("#FF3D00", "#FFD600", "Ogniste Gwiazdki"));
+        Menu m = menu(54, ttl(G_MAIN, t("#FF3D00", "#FFD600", "Ogniste Gwiazdki")));
         m.animate = true;
 
-        m.set(4, glow(item(Material.NETHER_STAR, t("#FFE259", "#FFA751", "Twoje gwiazdki"),
+        m.set(4, glow(item(Material.NETHER_STAR, t("#FFE259", "#FFA751", "Twój profil"),
                 b("Tryb: <white>" + plugin.modeName()),
                 b("Gwiazdki: <yellow>" + stars + "/28"), "  " + bar(stars, 28),
                 b("EXP: <aqua>" + plugin.exp(id)),
-                b("Karnet: <light_purple>" + plugin.level(id) + "/10"))));
+                b("Karnet: <light_purple>" + plugin.level(id) + "/10"),
+                b("Żar: <gold>" + plugin.zar(id)),
+                b("Skrzynki Gwiazdkowe: <yellow>" + plugin.gwDone(id) + "/" + plugin.gwLimit()))));
 
-        m.set(10, glow(item(Material.MAP, t("#FF6A00", "#FFD000", "Misje dnia"),
+        m.set(19, glow(item(Material.MAP, t("#FF6A00", "#FFD000", "Misje dnia"),
                 b("Cztery nowe zadania każdego dnia."), b("Nowe za: <white>" + plugin.untilMidnight()),
                 "", click("aby zobaczyć misje"))),
                 c -> missions(p, Math.max(1, Math.min(7, plugin.day()))));
-        m.set(19, item(Material.BOOK, t("#FFF3B0", "#FFB300", "Zasady"),
-                b("Event trwa <white>7 dni<gray>."), b("Misja = <yellow>1 gwiazdka <gray>+ <aqua>EXP<gray>."),
-                b("4 misje z dnia = <gold>Skrzynka Ognia<gray>."), b("14 gwiazdek = <light_purple>Skrzynka Feniksa<gray>."),
-                b("28 gwiazdek = <yellow>Skrzynka Gwiazdkowa<gray>."), "",
-                b("Więcej: <white>/gwiazdki topka<gray>, <white>osiagniecia<gray>,"),
-                b("<white>statystyki<gray>, <white>bonus<gray>, <white>misje <dzień>")));
-        m.set(28, item(Material.CLOCK, t("#4FC3F7", "#B388FF", "Czas eventu"),
-                plugin.active() ? b("Dzień: <white>" + plugin.day() + "/7") : b("<red>Event nie trwa"),
-                b("Do końca: <white>" + plugin.timeLeft())));
-
-        m.set(16, item(Material.ENDER_CHEST, t("#FF9A3C", "#FF3C3C", "Skrzynki"),
-                b("Zobacz, co może wypaść."), "", click("aby zobaczyć nagrody")), c -> chests(p));
-        m.set(25, glow(item(Material.GOLD_INGOT, t("#FF2E63", "#FFC93C", "Karnet premium"),
+        m.set(21, glow(item(Material.GOLD_INGOT, t("#FF2E63", "#FFC93C", "Karnet premium"),
                 b("Poziom: <white>" + plugin.level(id) + "/10"),
                 plugin.premium(p) ? b("<green>Odblokowany") : b("<red>Wymaga Premium"),
                 "", click("aby zobaczyć nagrody"))), c -> pass(p));
-        m.set(34, item(Material.DIAMOND, t("#56F089", "#C6FF4A", "Nagrody"),
-                b("<gold>Skrzynka Ognia <gray>- 4 misje z dnia"), b("<light_purple>Skrzynka Feniksa <gray>- 14 gwiazdek"),
-                b("<yellow>Skrzynka Gwiazdkowa <gray>- 28 gwiazdek"), b("Karnet - 10 poziomów")));
+        m.set(23, item(Material.ENDER_CHEST, t("#FF9A3C", "#FF3C3C", "Skrzynki"),
+                b("Zobacz, co może wypaść."), b("Masz: <white>" + plugin.chests.count(p, "ognia") + "<gray>/<white>"
+                        + plugin.chests.count(p, "feniksa") + "<gray>/<white>" + plugin.chests.count(p, "gwiazdkowa")),
+                "", click("aby zobaczyć nagrody")), c -> chests(p));
+        m.set(25, glow(item(Material.BLAZE_POWDER, t("#FFB300", "#FF6A00", "Sklep Żaru"),
+                b("Twój Żar: <gold>" + plugin.zar(id)), b("Wymień Żar na nagrody."),
+                "", click("aby otworzyć sklep"))), c -> shop(p));
 
+        m.set(37, item(Material.EXPERIENCE_BOTTLE, t("#56F089", "#C6FF4A", "Osiągnięcia"),
+                b("Stałe cele za zabójstwa, walki,"), b("obrażenia, czas i koxy."),
+                "", click("aby zobaczyć")), c -> achievements(p));
+        m.set(39, item(Material.PLAYER_HEAD, t("#FFD700", "#FF8C00", "Topka graczy"),
+                b("Najlepsi gracze eventu."), "", click("aby zobaczyć")), c -> topka(p));
+        m.set(41, item(Material.CLOCK, t("#4FC3F7", "#B388FF", "Statystyki"),
+                b("Twoje wyniki i codzienny bonus."), "", click("aby zobaczyć")), c -> stats(p));
+        m.set(43, item(Material.BOOK, t("#FFF3B0", "#FFB300", "Informacje"),
+                b("Zasady, nagrody i komendy."), "", click("aby przeczytać")), c -> info(p));
+        m.set(45, item(Material.COMPASS, t("#4FC3F7", "#B388FF", "Czas eventu"),
+                plugin.active() ? b("Dzień: <white>" + plugin.day() + "/7") : b("<red>Event nie trwa"),
+                b("Do końca: <white>" + plugin.timeLeft())));
         m.set(49, item(Material.BARRIER, t("#FF5F5F", "#C40000", "Zamknij")),
                 c -> Bukkit.getScheduler().runTask(plugin, () -> p.closeInventory()));
-        skin(m, Map.of(4, "btn_star", 10, "btn_missions", 19, "btn_rules", 28, "btn_clock",
-                16, "btn_chests", 25, "btn_pass", 34, "btn_rewards", 49, "btn_close"));
+        m.set(53, item(Material.COMPARATOR, t("#D7D7D7", "#8F9BB3", "Ustawienia"),
+                b("HUD, tytuły i dźwięki."), "", click("aby zmienić")), c -> settings(p));
+        skin(m, Map.ofEntries(Map.entry(4, "btn_star"), Map.entry(19, "btn_missions"), Map.entry(21, "btn_pass"),
+                Map.entry(23, "btn_chests"), Map.entry(25, "btn_shop"), Map.entry(37, "btn_osiagniecia"),
+                Map.entry(39, "btn_topka"), Map.entry(41, "btn_stats"), Map.entry(43, "btn_info"),
+                Map.entry(45, "btn_clock"), Map.entry(49, "btn_close"), Map.entry(53, "btn_settings")));
         show(p, m);
     }
 
@@ -237,7 +251,7 @@ final class Gui implements Listener {
     void missions(Player p, int day) {
         UUID id = p.getUniqueId();
         int today = plugin.active() ? plugin.day() : 0;
-        Menu m = menu(54, textured() ? glyphTitle(G_MISSIONS) : t("#FF6A00", "#FFD000", "Misje dnia " + day));
+        Menu m = menu(54, ttl(G_MISSIONS, t("#FF6A00", "#FFD000", "Misje dnia " + day)));
         m.animate = true;
         boolean open = day <= today;
         for (Mission x : plugin.missions.values()) {
@@ -252,12 +266,17 @@ final class Gui implements Listener {
                     done ? "<green>✔ Wykonane" : open ? "<gold>W trakcie" : "<red>Zablokowane");
             m.set(19 + x.index() * 2, done ? glow(it) : it);
         }
+        if (day > 1) m.set(45, tex(item(Material.ARROW, t("#D7D7D7", "#8F9BB3", "Dzień " + (day - 1)), "", click("poprzedni dzień")), "btn_prev"),
+                c -> missions(p, day - 1));
+        if (day < 7) m.set(53, tex(item(Material.ARROW, t("#D7D7D7", "#8F9BB3", "Dzień " + (day + 1)), "", click("następny dzień")), "btn_next"),
+                c -> missions(p, day + 1));
+        back(m, 49, () -> main(p));
         show(p, m);
     }
 
     // ---------- skrzynki (tylko podglad nagrod) ----------
     void chests(Player p) {
-        Menu m = menu(27, t("#FF9A3C", "#FF3C3C", "Skrzynki"));
+        Menu m = menu(27, ttl(G_CHESTS, t("#FF9A3C", "#FF3C3C", "Skrzynki")));
         m.animate = true;
         int[] slots = {11, 13, 15};
         String[] need = {"4 misje z jednego dnia", "14 gwiazdek", "28 gwiazdek"};
@@ -286,7 +305,7 @@ final class Gui implements Listener {
 
     // ---------- topka ----------
     void topka(Player p) {
-        Menu m = menu(54, t("#FFD700", "#FF8C00", "Topka graczy"));
+        Menu m = menu(54, ttl(G_TOPKA, t("#FFD700", "#FF8C00", "Topka graczy")));
         m.animate = true;
         int[] slots = {13, 21, 23, 28, 29, 30, 31, 32, 33, 34};
         List<String> ids = topIds();
@@ -302,6 +321,7 @@ final class Gui implements Listener {
             m.set(slots[i], i == 0 ? glow(it) : it);
         }
         if (ids.isEmpty()) m.set(22, item(Material.BARRIER, "<red>Brak graczy", b("Nikt jeszcze nie zdobył gwiazdki.")));
+        back(m, 49, () -> main(p));
         show(p, m);
     }
 
@@ -311,7 +331,7 @@ final class Gui implements Listener {
     void achievements(Player p) {
         UUID id = p.getUniqueId();
         List<String> rewards = plugin.getConfig().getStringList("osiagniecia-nagrody");
-        Menu m = menu(54, t("#56F089", "#C6FF4A", "Osiągnięcia"));
+        Menu m = menu(54, ttl(G_ACHV, t("#56F089", "#C6FF4A", "Osiągnięcia")));
         m.animate = true;
         for (int r = 0; r < ACH.length; r++) {
             Type type = ACH[r];
@@ -331,13 +351,14 @@ final class Gui implements Listener {
                 m.set(r * 9 + 3 + tier * 2, ready ? glow(it) : it, c -> { plugin.claimAchievement(p, type, tt); achievements(p); });
             }
         }
+        back(m, 49, () -> main(p));
         show(p, m);
     }
 
     // ---------- statystyki + codzienny bonus ----------
     void stats(Player p) {
         UUID id = p.getUniqueId();
-        Menu m = menu(27, t("#4FC3F7", "#B388FF", "Statystyki"));
+        Menu m = menu(27, ttl(G_STATS, t("#4FC3F7", "#B388FF", "Statystyki")));
         m.animate = true;
         Type[] list = {Type.ZABOJSTWA, Type.WALKI, Type.OBRAZENIA, Type.TRAFIENIA, Type.STRZALY, Type.KOXY, Type.SERIA};
         for (int i = 0; i < list.length; i++) {
@@ -348,8 +369,10 @@ final class Gui implements Listener {
         m.set(4, item(Material.CLOCK, "<aqua><bold>Czas gry", b("W evencie: <white>" + (min / 60) + "h " + (min % 60) + "min")));
         boolean got = LocalDate.now(plugin.zone()).toString().equals(plugin.player(id).getString("bonus"));
         m.set(22, glow(item(got ? Material.MINECART : Material.CHEST_MINECART, t("#56F089", "#C6FF4A", "Codzienny bonus"),
-                b("+" + plugin.getConfig().getInt("bonus-exp", 50) + " EXP do karnetu"), "",
+                b("+" + plugin.getConfig().getInt("bonus-exp", 50) + " EXP do karnetu"), b("+" + plugin.getConfig().getInt("zar-bonus", 15) + " Żaru"), "",
                 got ? "<green>✔ Dzisiaj odebrany" : click("aby odebrać"))), c -> { plugin.claimBonus(p); stats(p); });
+        skin(m, Map.of(22, "btn_bonus"));
+        back(m, 18, () -> main(p));
         show(p, m);
     }
 
@@ -357,7 +380,8 @@ final class Gui implements Listener {
     void preview(Player p, String cid, Runnable backAction) {
         List<ItemStack> loot = plugin.chests.loot(cid);
         int total = Math.max(1, plugin.chests.totalWeight(loot));
-        Menu m = menu(54, Main.chestName(cid));
+        Menu m = menu(54, ttl(G_PREV, Main.chestName(cid)));
+        p.sendActionBar(Main.MM.deserialize(Main.chestName(cid)));
         m.animate = true;
         for (int i = 0; i < Math.min(45, loot.size()); i++) {
             ItemStack orig = loot.get(i), it = plugin.chests.clean(orig);
@@ -380,7 +404,7 @@ final class Gui implements Listener {
     // ---------- karnet ----------
     private void pass(Player p) {
         UUID id = p.getUniqueId();
-        Menu m = menu(27, textured() ? glyphTitle(G_PASS) : t("#FF2E63", "#FFC93C", "Karnet premium"));
+        Menu m = menu(27, ttl(G_PASS, t("#FF2E63", "#FFC93C", "Karnet premium")));
         m.animate = true;
         if (!textured()) {
             for (int s : new int[]{1, 3, 5, 7}) m.set(s, plain(Material.GOLD_NUGGET, "<gold>»"));
@@ -410,6 +434,117 @@ final class Gui implements Listener {
         m.set(13, item(Material.EXPERIENCE_BOTTLE, t("#4FC3F7", "#B388FF", "Poziom " + plugin.level(id) + " z 10"),
                 b("EXP: <white>" + plugin.exp(id)), "  " + bar(plugin.exp(id), plugin.getConfig().getInt("exp-na-poziom", 350) * 10)));
         back(m, 9, () -> main(p));
+        show(p, m);
+    }
+
+    // ---------- sklep zaru ----------
+    void shop(Player p) {
+        UUID id = p.getUniqueId();
+        Menu m = menu(54, ttl(G_SHOP, t("#FFB300", "#FF6A00", "Sklep Żaru")));
+        m.animate = true;
+        m.set(4, glow(tex(item(Material.BLAZE_POWDER, t("#FFB300", "#FF6A00", "Twój Żar: " + plugin.zar(id)),
+                b("Misja łatwa: <gold>+" + plugin.getConfig().getInt("zar-latwa", 10)),
+                b("Misja trudna: <gold>+" + plugin.getConfig().getInt("zar-trudna", 25)),
+                b("Komplet dnia: <gold>+" + plugin.getConfig().getInt("zar-dzien", 30)),
+                b("Codzienny bonus: <gold>+" + plugin.getConfig().getInt("zar-bonus", 15))), "btn_zar")));
+        int[] slots = new int[21];
+        for (int i = 0; i < 21; i++) slots[i] = 10 + (i / 7) * 9 + (i % 7);
+        List<Integer> nrs = plugin.shopNrs();
+        for (int i = 0; i < Math.min(21, nrs.size()); i++) {
+            final int nr = nrs.get(i);
+            ConfigurationSection sec = plugin.data.getConfigurationSection("sklep." + nr);
+            if (sec == null) continue;
+            String ch = sec.getString("skrzynka");
+            ItemStack disp;
+            if (ch != null && Main.validChest(ch)) {
+                disp = plugin.chests.skin(new ItemStack(Chests.icon(ch), sec.getInt("ilosc", 1)), ch);
+            } else {
+                ItemStack base = sec.getItemStack("przedmiot");
+                disp = base == null ? new ItemStack(Material.BARRIER) : base.clone();
+            }
+            int price = sec.getInt("cena"), limit = sec.getInt("limit"), bought = plugin.player(id).getInt("kupione." + nr);
+            boolean maxed = limit > 0 && bought >= limit, afford = plugin.zar(id) >= price;
+            ItemMeta meta = disp.getItemMeta();
+            if (ch != null && Main.validChest(ch)) meta.displayName(line(Main.chestName(ch)));
+            List<Component> lore = meta.hasLore() ? new ArrayList<>(meta.lore()) : new ArrayList<>();
+            lore.add(Component.empty());
+            lore.add(line(b("Cena: <gold>" + price + " Żaru")));
+            if (limit > 0) lore.add(line(b("Kupione: <white>" + bought + "/" + limit)));
+            lore.add(Component.empty());
+            lore.add(line(maxed ? "<red>✘ Limit osiągnięty" : !afford ? "<red>✘ Za mało Żaru" : click("aby kupić")));
+            meta.lore(lore);
+            disp.setItemMeta(meta);
+            m.set(slots[i], (afford && !maxed) ? glow(disp) : disp, c -> { plugin.buy(p, nr); shop(p); });
+        }
+        if (nrs.isEmpty()) m.set(22, item(Material.BARRIER, "<red>Sklep jest pusty", b("Admin dodaje przedmioty komendą"),
+                b("<white>/gwiazdki admin sklep dodaj <cena>")));
+        back(m, 49, () -> main(p));
+        show(p, m);
+    }
+
+    // ---------- informacje ----------
+    void info(Player p) {
+        UUID id = p.getUniqueId();
+        Menu m = menu(54, ttl(G_INFO, t("#FFF3B0", "#FFB300", "Informacje")));
+        m.animate = true;
+        m.set(11, item(Material.BOOK, t("#FFF3B0", "#FFB300", "Jak to działa"),
+                b("Event trwa <white>7 dni <gray>i wraca co miesiąc."), b("Codziennie <white>4 misje<gray>, takie same dla wszystkich."),
+                b("Nowe misje o północy."), b("Zaległe możesz nadrobić w menu misji.")));
+        m.set(13, item(Material.MAP, t("#FF6A00", "#FFD000", "Misje i gwiazdki"),
+                b("Misja = <yellow>1 gwiazdka <gray>+ <aqua>EXP <gray>+ <gold>Żar<gray>."), b("Łatwa: <aqua>" + plugin.getConfig().getInt("exp-latwa")
+                        + " EXP<gray>, trudna: <aqua>" + plugin.getConfig().getInt("exp-trudna") + " EXP"),
+                b("Razem do zdobycia: <yellow>28 gwiazdek<gray>.")));
+        m.set(15, item(Material.ENDER_CHEST, t("#FF9A3C", "#FF3C3C", "Skrzynki"),
+                b("<gold>Skrzynka Ognia <gray>- 4 misje z dnia"), b("<light_purple>Skrzynka Feniksa <gray>- 14 gwiazdek"),
+                b("<yellow>Skrzynka Gwiazdkowa <gray>- patrz niżej"), b("Otwierasz PPM z skrzynką w ręce.")));
+        m.set(20, item(Material.GOLD_INGOT, t("#FF2E63", "#FFC93C", "Karnet i EXP"),
+                b("10 poziomów po <white>" + plugin.getConfig().getInt("exp-na-poziom", 350) + " EXP<gray>."),
+                b("Nagrody tylko dla <light_purple>Premium<gray>."), b("Codzienny bonus: <aqua>+" + plugin.getConfig().getInt("bonus-exp", 50) + " EXP")));
+        m.set(22, item(Material.BLAZE_POWDER, t("#FFB300", "#FF6A00", "Żar i sklep"),
+                b("Żar zdobywasz za misje i bonusy."), b("Wydajesz go w <white>Sklepie Żaru<gray>."), b("Twój Żar: <gold>" + plugin.zar(id))));
+        m.set(24, item(Material.EXPERIENCE_BOTTLE, t("#56F089", "#C6FF4A", "Osiągnięcia"),
+                b("Stałe cele na zawsze."), b("Za poziomy dostajesz skrzynki.")));
+        m.set(29, item(Material.COMMAND_BLOCK, t("#4FC3F7", "#B388FF", "Komendy"),
+                b("<white>/gwiazdki <gray>- menu"), b("<white>/gwiazdki misje [dzień]"), b("<white>/gwiazdki sklep"),
+                b("<white>/gwiazdki topka<gray>, <white>statystyki<gray>, <white>bonus"), b("<white>/gwiazdki ustawienia<gray>, <white>hud")));
+        m.set(31, glow(item(Material.NETHER_STAR, t("#FFE259", "#FFA751", "Skrzynka Gwiazdkowa"),
+                b("Maksymalnie <white>" + plugin.gwLimit() + " <gray>na event:"), "<dark_gray>  • <white>28 gwiazdek",
+                "<dark_gray>  • <white>komplet misji w każdym z 7 dni", "<dark_gray>  • <white>10. poziom karnetu <gold>(Premium)",
+                b("Twoje: <yellow>" + plugin.gwDone(id) + "/" + plugin.gwLimit()))));
+        m.set(33, item(Material.CLOCK, t("#4FC3F7", "#B388FF", "Czas eventu"),
+                plugin.active() ? b("Dzień: <white>" + plugin.day() + "/7") : b("<red>Event nie trwa"),
+                b("Tryb: <white>" + plugin.modeName()), b("Do końca: <white>" + plugin.timeLeft())));
+        skin(m, Map.of(11, "btn_rules", 13, "btn_missions", 15, "btn_chests", 20, "btn_pass", 22, "btn_zar",
+                24, "btn_osiagniecia", 29, "btn_info", 31, "btn_star", 33, "btn_clock"));
+        back(m, 49, () -> main(p));
+        show(p, m);
+    }
+
+    // ---------- ustawienia ----------
+    void settings(Player p) {
+        UUID id = p.getUniqueId();
+        Menu m = menu(27, ttl(G_SET, t("#D7D7D7", "#8F9BB3", "Ustawienia")));
+        m.animate = true;
+        boolean hud = !plugin.data.getBoolean("ukryte." + id);
+        m.set(11, item(hud ? Material.LIME_DYE : Material.GRAY_DYE, t("#4FC3F7", "#B388FF", "Misje na scoreboardzie"),
+                b("Status: " + (hud ? "<green>włączone" : "<red>wyłączone")), "", click("aby przełączyć")), c -> {
+            plugin.data.set("ukryte." + id, hud);
+            plugin.save();
+            settings(p);
+        });
+        boolean tit = plugin.setting(id, "tytuly");
+        m.set(13, item(tit ? Material.LIME_DYE : Material.GRAY_DYE, t("#FFD700", "#FF8C00", "Tytuły po misji"),
+                b("Status: " + (tit ? "<green>włączone" : "<red>wyłączone")), "", click("aby przełączyć")), c -> {
+            plugin.toggleSetting(id, "tytuly");
+            settings(p);
+        });
+        boolean snd = plugin.setting(id, "dzwieki");
+        m.set(15, item(snd ? Material.LIME_DYE : Material.GRAY_DYE, t("#56F089", "#C6FF4A", "Dźwięki eventu"),
+                b("Status: " + (snd ? "<green>włączone" : "<red>wyłączone")), "", click("aby przełączyć")), c -> {
+            plugin.toggleSetting(id, "dzwieki");
+            settings(p);
+        });
+        back(m, 22, () -> main(p));
         show(p, m);
     }
 

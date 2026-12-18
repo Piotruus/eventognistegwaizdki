@@ -38,6 +38,10 @@ final class Commands implements TabExecutor {
                 case "osiagniecia" -> { plugin.gui.achievements(pl); return true; }
                 case "statystyki" -> { plugin.gui.stats(pl); return true; }
                 case "bonus" -> { plugin.claimBonus(pl); return true; }
+                case "sklep" -> { plugin.gui.shop(pl); return true; }
+                case "ustawienia" -> { plugin.gui.settings(pl); return true; }
+                case "info" -> { plugin.gui.info(pl); return true; }
+                case "zar" -> { plugin.msg(pl, "<gold>Twój Żar: <white>" + plugin.zar(pl.getUniqueId())); return true; }
                 case "skrzynki" -> { plugin.gui.chests(pl); return true; }
                 case "misje" -> {
                     int d = a.length > 1 ? num(a[1], 0) : plugin.day();
@@ -132,6 +136,16 @@ final class Commands implements TabExecutor {
                 }
             }
             case "skrzynka" -> chestCmd(s, a);
+            case "zar" -> {
+                Player t = a.length > 4 ? Bukkit.getPlayerExact(a[2]) : null;
+                if (t == null) { plugin.msg(s, "<red>Użycie: zar <nick online> <dodaj|usun|ustaw> <ilość>"); return true; }
+                int n = Math.max(0, num(a[4], 0)), cur = plugin.zar(t.getUniqueId());
+                int target = switch (a[3].toLowerCase(Locale.ROOT)) { case "dodaj" -> cur + n; case "usun" -> cur - n; default -> n; };
+                plugin.player(t.getUniqueId()).set("zar", Math.max(0, target));
+                plugin.save();
+                plugin.msg(s, "Żar gracza " + t.getName() + ": " + plugin.zar(t.getUniqueId()));
+            }
+            case "sklep" -> shopCmd(s, a);
             case "karnet" -> {
                 int level = 0;
                 if (a.length > 4 && a[2].equalsIgnoreCase("komenda") && a[3].matches("\\d{1,2}")) level = Integer.parseInt(a[3]);
@@ -147,6 +161,53 @@ final class Commands implements TabExecutor {
             default -> help(s);
         }
         return true;
+    }
+
+    /** sklep dodaj <cena> [limit] | skrzynka <typ> <cena> [limit] [ilosc] | usun <nr> | lista | cena <nr> <cena> | limit <nr> <n> */
+    private void shopCmd(CommandSender s, String[] a) {
+        String sub = a.length > 2 ? a[2].toLowerCase(Locale.ROOT) : "lista";
+        switch (sub) {
+            case "dodaj" -> {
+                if (!(s instanceof Player p) || a.length < 4) { plugin.msg(s, "<red>Użycie (w grze): sklep dodaj <cena> [limit] <gray>(przedmiot w ręce)"); return; }
+                ItemStack hand = p.getInventory().getItemInMainHand();
+                if (hand.getType().isAir()) { plugin.msg(s, "<red>Weź przedmiot do ręki."); return; }
+                int n = plugin.addShop(hand.clone(), num(a[3], 1), a.length > 4 ? num(a[4], 0) : 0, null, 0);
+                plugin.msg(s, "<green>Dodano pozycję #" + n + " za " + num(a[3], 1) + " Żaru.");
+            }
+            case "skrzynka" -> {
+                if (a.length < 5 || !Main.validChest(a[3].toLowerCase(Locale.ROOT)) || a[3].equalsIgnoreCase("gwiazdkowa")) {
+                    plugin.msg(s, "<red>Użycie: sklep skrzynka <ognia|feniksa> <cena> [limit] [ilość]");
+                    return;
+                }
+                String id = a[3].toLowerCase(Locale.ROOT);
+                int n = plugin.addShop(new ItemStack(Chests.icon(id)), num(a[4], 1), a.length > 5 ? num(a[5], 0) : 0, id, a.length > 6 ? num(a[6], 1) : 1);
+                plugin.msg(s, "<green>Dodano skrzynkę jako pozycję #" + n);
+            }
+            case "usun" -> {
+                int nr = a.length > 3 ? num(a[3], -1) : -1;
+                if (nr < 1 || plugin.data.getConfigurationSection("sklep." + nr) == null) { plugin.msg(s, "<red>Użycie: sklep usun <numer>"); return; }
+                plugin.data.set("sklep." + nr, null);
+                plugin.save();
+                plugin.msg(s, "<green>Usunięto pozycję #" + nr);
+            }
+            case "cena", "limit" -> {
+                int nr = a.length > 4 ? num(a[3], -1) : -1;
+                if (nr < 1 || plugin.data.getConfigurationSection("sklep." + nr) == null) { plugin.msg(s, "<red>Użycie: sklep " + sub + " <numer> <wartość>"); return; }
+                plugin.data.set("sklep." + nr + "." + (sub.equals("cena") ? "cena" : "limit"), Math.max(sub.equals("cena") ? 1 : 0, num(a[4], 0)));
+                plugin.save();
+                plugin.msg(s, "<green>Zapisano.");
+            }
+            default -> {
+                for (int nr : plugin.shopNrs()) {
+                    var sec = plugin.data.getConfigurationSection("sklep." + nr);
+                    if (sec == null) continue;
+                    ItemStack it = sec.getItemStack("przedmiot");
+                    String what = sec.getString("skrzynka") != null ? "skrzynka " + sec.getString("skrzynka") + " x" + sec.getInt("ilosc", 1)
+                            : it == null ? "?" : it.getAmount() + "x " + it.getType().name();
+                    plugin.msg(s, "<gold>#" + nr + " <white>" + what + " <gray>cena <gold>" + sec.getInt("cena") + " <gray>limit <white>" + sec.getInt("limit"));
+                }
+            }
+        }
     }
 
     private void announce() {
@@ -264,31 +325,37 @@ final class Commands implements TabExecutor {
                 "<gold>misja <nick> <dzień> <nr> | reset <nick> | info <nick>",
                 "<gold>mnoznik <x> <minuty> | skrzynka give|take <nick> <typ> [n] | all <typ> [n] | open <nick> <typ>",
                 "<gold>skrzynka klucze <nick> | postaw <typ> | usun | edytuj <typ> | podglad <typ> | waga <n>",
-                "<gold>karnet komenda <1-10> <komenda|usun>"}) plugin.msg(s, l);
+                "<gold>karnet komenda <1-10> <komenda|usun>",
+                "<gold>zar <nick> <dodaj|usun|ustaw> <n>",
+                "<gold>sklep lista | dodaj <cena> [limit] | skrzynka <typ> <cena> [limit] [ilość]",
+                "<gold>sklep usun <nr> | cena <nr> <cena> | limit <nr> <n>"}) plugin.msg(s, l);
     }
 
     @Override
     public List<String> onTabComplete(CommandSender s, Command cmd, String label, String[] a) {
         boolean admin = s.hasPermission("gwiazdki.admin");
         List<String> types = List.of("ognia", "feniksa", "gwiazdkowa");
-        if (a.length == 1) return admin ? List.of("hud", "misje", "topka", "osiagniecia", "statystyki", "bonus", "skrzynki", "admin")
-                : List.of("hud", "misje", "topka", "osiagniecia", "statystyki", "bonus", "skrzynki");
+        if (a.length == 1) return admin ? List.of("hud", "misje", "topka", "osiagniecia", "statystyki", "bonus", "skrzynki", "sklep", "ustawienia", "info", "zar", "admin")
+                : List.of("hud", "misje", "topka", "osiagniecia", "statystyki", "bonus", "skrzynki", "sklep", "ustawienia", "info", "zar");
         if (!admin || !a[0].equalsIgnoreCase("admin")) return List.of();
         if (a.length == 2) return List.of("pomoc", "status", "start", "stop", "reload", "ogloszenie", "mnoznik", "tryb", "dzien", "premium",
-                "gwiazdki", "exp", "misja", "reset", "info", "skrzynka", "karnet");
+                "gwiazdki", "exp", "misja", "reset", "info", "skrzynka", "karnet", "zar", "sklep");
         String sub = a[1].toLowerCase(Locale.ROOT);
         if (a.length == 3) {
             switch (sub) {
                 case "tryb": return List.of("anarchia", "skypvp");
                 case "skrzynka": return List.of("give", "take", "all", "open", "klucze", "postaw", "usun", "edytuj", "podglad", "waga");
                 case "karnet": return List.of("komenda");
+                case "sklep": return List.of("lista", "dodaj", "skrzynka", "usun", "cena", "limit");
+                case "zar": return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
                 case "premium": case "gwiazdki": case "exp": case "misja": case "reset": case "info":
                     return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
                 default: return List.of();
             }
         }
         if (a.length == 4) {
-            if (sub.equals("gwiazdki") || sub.equals("exp")) return List.of("dodaj", "usun", "ustaw");
+            if (sub.equals("gwiazdki") || sub.equals("exp") || sub.equals("zar")) return List.of("dodaj", "usun", "ustaw");
+            if (sub.equals("sklep") && a[2].equalsIgnoreCase("skrzynka")) return List.of("ognia", "feniksa");
             if (sub.equals("premium")) return List.of("true", "false");
             if (sub.equals("skrzynka")) {
                 String c = a[2].toLowerCase(Locale.ROOT);

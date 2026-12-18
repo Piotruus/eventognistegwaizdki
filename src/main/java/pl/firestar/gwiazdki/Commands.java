@@ -220,10 +220,15 @@ final class Commands implements TabExecutor {
             }
             case "postaw" -> {
                 if (!(s instanceof Player p) || a.length < 4 || !Main.validChest(a[3].toLowerCase(Locale.ROOT))) {
-                    plugin.msg(s, "Użycie (w grze): skrzynka postaw <ognia|feniksa|gwiazdkowa>");
+                    plugin.msg(s, "Użycie (w grze): skrzynka postaw <ognia|feniksa|gwiazdkowa> [kąt 0-359]");
                     return;
                 }
-                plugin.chests.place(p, a[3].toLowerCase(Locale.ROOT));
+                Float angle = null;
+                if (a.length >= 5) {
+                    try { angle = Float.parseFloat(a[4]); }
+                    catch (NumberFormatException ex) { plugin.msg(s, "<red>Kąt musi być liczbą 0-359."); return; }
+                }
+                plugin.chests.place(p, a[3].toLowerCase(Locale.ROOT), angle);
                 plugin.msg(s, "<green>Postawiono wystawę. Usuniesz ją: /gwiazdki admin skrzynka usun <gray>(stojąc obok).");
             }
             case "usun" -> {

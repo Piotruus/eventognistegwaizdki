@@ -1,0 +1,14 @@
+-proc:none
+-Xmaxerrs
+3000
+-d
+/tmp/xx
+./pl/firestar/gwiazdki/Gui.java
+./pl/firestar/gwiazdki/Tracker.java
+./pl/firestar/gwiazdki/Mission.java
+./pl/firestar/gwiazdki/Hud.java
+./pl/firestar/gwiazdki/PackServer.java
+./pl/firestar/gwiazdki/Chests.java
+./pl/firestar/gwiazdki/Main.java
+./pl/firestar/gwiazdki/Type.java
+./pl/firestar/gwiazdki/Commands.java

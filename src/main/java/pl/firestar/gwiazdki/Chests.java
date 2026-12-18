@@ -198,7 +198,7 @@ final class Chests implements Listener {
     }
 
     private void setLid(ItemDisplay lid, float s, double deg, int dur) {
-        setT(lid, new Vector3f(0, 0, HINGE * s), new AxisAngle4f((float) Math.toRadians(deg), 1, 0, 0), s, dur);
+        setT(lid, new Vector3f(0, 0, -HINGE * s), new AxisAngle4f((float) -Math.toRadians(deg), 1, 0, 0), s, dur);
     }
 
     private void setBody(ItemDisplay body, float s, float tiltX, float tiltZ, int dur) {
@@ -224,12 +224,15 @@ final class Chests implements Listener {
         return r;
     }
 
-    void place(Player p, String id) {
+    void place(Player p, String id) { place(p, id, null); }
+
+    /** angle = null: przod skrzynki patrzy na gracza (dowolny kat, nie tylko co 90 stopni). */
+    void place(Player p, String id, Float angle) {
         World w = p.getWorld();
         Location base = p.getLocation().getBlock().getLocation().add(0.5, 0, 0.5);
         String typ = "og_typ_" + id;
         Location cc = base.clone().add(0, 8f / 16f * S, 0);
-        cc.setYaw(p.getLocation().getYaw() + 180f);
+        cc.setYaw(angle != null ? angle : p.getLocation().getYaw() + 180f);
         cc.setPitch(0);
         rig(cc, id, S, true, TAG, typ);
         w.spawn(base.clone().add(0, 2.35, 0), TextDisplay.class, t -> {
@@ -272,7 +275,7 @@ final class Chests implements Listener {
                 Theme th = theme(id);
                 Location at = d.getLocation().add(0, 0.6, 0);
                 if (phase == 2) {
-                    setLid(d, S, 105, 14);
+                    setLid(d, S, 32, 16);
                     w.playSound(at, "block.chest.open", 0.5f, 1.1f);
                 } else if (phase == 8) {
                     setLid(d, S, 0, 12);
@@ -404,7 +407,7 @@ final class Chests implements Listener {
         final Location base = p.getLocation().clone().add(dir.multiply(2.8));
         base.setY(p.getLocation().getBlockY());
         final Location center = base.clone().add(0, 8f / 16f * S, 0);
-        center.setYaw(p.getLocation().getYaw());   // przod skrzynki (zamek) patrzy na gracza
+        center.setYaw(p.getLocation().getYaw() + 180f);   // przod skrzynki (zamek) patrzy na gracza
         center.setPitch(0);
         final Location mouth = base.clone().add(0, 1.1, 0);
         final ItemDisplay[] rig = rig(center, id, 0.05f, false);

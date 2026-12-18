@@ -263,8 +263,21 @@ final class Gui implements Listener {
         String[] need = {"4 misje z jednego dnia", "14 gwiazdek", "28 gwiazdek"};
         for (int i = 0; i < 3; i++) {
             String cid = Main.CHESTS[i];
-            ItemStack it = plugin.chests.skin(item(Chests.icon(cid), Main.chestName(cid), b("Zdobywasz za: <white>" + need[i]),
-                    b("Dostajesz ją jako przedmiot."), b("Otwierasz PPM z skrzynką w ręce."), "", click("aby zobaczyć nagrody")), cid);
+            List<String> lines = new ArrayList<>();
+            if (i == 2) {
+                lines.add(b("Zdobywasz ją na <white>3 sposoby <gray>(max <white>" + plugin.gwLimit() + "<gray>):"));
+                lines.add("<dark_gray>  • <white>28 gwiazdek");
+                lines.add("<dark_gray>  • <white>komplet misji w każdym z 7 dni");
+                lines.add("<dark_gray>  • <white>10. poziom karnetu <gold>(Premium)");
+                lines.add(b("Twoje: <yellow>" + plugin.gwDone(p.getUniqueId()) + "/" + plugin.gwLimit()));
+            } else {
+                lines.add(b("Zdobywasz za: <white>" + need[i]));
+            }
+            lines.add(b("Dostajesz ją jako przedmiot."));
+            lines.add(b("Otwierasz PPM z skrzynką w ręce."));
+            lines.add("");
+            lines.add(click("aby zobaczyć nagrody"));
+            ItemStack it = plugin.chests.skin(item(Chests.icon(cid), Main.chestName(cid), lines.toArray(new String[0])), cid);
             m.set(slots[i], i == 2 ? glow(it) : it, c -> preview(p, cid, () -> chests(p)));
         }
         back(m, 22, () -> main(p));

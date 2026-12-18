@@ -7,6 +7,7 @@ scoreboard-adres: "firestar.pl"
 exp-na-poziom: 350
 exp-latwa: 100
 exp-trudna: 150
+limit-gwiazdkowa: 3          # ile Skrzynek Gwiazdkowych max moze zdobyc gracz w jednym evencie (28 gwiazdek / seria 7 dni / karnet lvl 10)
 rzadki-waga: 5              # nagroda ze skrzynki z waga <= tej wartosci jest oglaszana na czacie
 anty-oszust:
   ten-sam-gracz-na-godzine: 3

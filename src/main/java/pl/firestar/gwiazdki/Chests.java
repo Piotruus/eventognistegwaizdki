@@ -176,19 +176,63 @@ final class Chests implements Listener {
         if (e.getDamager() instanceof Player p) plugin.gui.preview(p, id, null);
     }
 
+    static final float S = 1.5f;       // skala skrzynki w swiecie
+    static final float HINGE = 5.5f / 16f;  // zawias wzgledem srodka modelu
+
+    private boolean textured() { return plugin.getConfig().getBoolean("texturepack.wlacz", false); }
+
+    /** Czesc skrzynki jako przedmiot: "body" albo "lid". Bez texturepacka lid jest pusty. */
+    ItemStack part(String id, String part) {
+        if (!textured()) return part.equals("lid") ? new ItemStack(Material.AIR) : new ItemStack(icon(id));
+        ItemStack it = new ItemStack(icon(id));
+        ItemMeta meta = it.getItemMeta();
+        meta.setItemModel(new NamespacedKey("og", "chest_" + id + "_" + part));
+        it.setItemMeta(meta);
+        return it;
+    }
+
+    private void setT(ItemDisplay d, Vector3f tr, AxisAngle4f rot, float s, int dur) {
+        d.setInterpolationDelay(0);
+        d.setInterpolationDuration(dur);
+        d.setTransformation(new Transformation(tr, rot, new Vector3f(s, s, s), new AxisAngle4f()));
+    }
+
+    private void setLid(ItemDisplay lid, float s, double deg, int dur) {
+        setT(lid, new Vector3f(0, 0, HINGE * s), new AxisAngle4f((float) Math.toRadians(deg), 1, 0, 0), s, dur);
+    }
+
+    private void setBody(ItemDisplay body, float s, float tiltX, float tiltZ, int dur) {
+        setT(body, new Vector3f(0, 0, 0), new AxisAngle4f(tiltZ, 0, 0, 1), s, dur);
+    }
+
+    /** Dwa ItemDisplay (korpus + wieko) w jednym miejscu. loc = srodek skrzynki. */
+    private ItemDisplay[] rig(Location loc, String id, float s, boolean persistent, String... tags) {
+        ItemDisplay[] r = new ItemDisplay[2];
+        for (int i = 0; i < 2; i++) {
+            final int idx = i;
+            r[i] = loc.getWorld().spawn(loc, ItemDisplay.class, d -> {
+                d.setItemStack(part(id, idx == 0 ? "body" : "lid"));
+                d.setPersistent(persistent);
+                d.setBrightness(new Display.Brightness(15, 15));
+                d.setViewRange(2f);
+                for (String t : tags) d.addScoreboardTag(t);
+                if (idx == 1) d.addScoreboardTag("og_lid");
+            });
+        }
+        setBody(r[0], s, 0, 0, 0);
+        setLid(r[1], s, 0, 0);
+        return r;
+    }
+
     void place(Player p, String id) {
         World w = p.getWorld();
         Location base = p.getLocation().getBlock().getLocation().add(0.5, 0, 0.5);
         String typ = "og_typ_" + id;
-        w.spawn(base.clone().add(0, 1.3, 0), ItemDisplay.class, d -> {
-            d.setItemStack(skin(new ItemStack(icon(id)), id));
-            d.setPersistent(true);
-            d.addScoreboardTag(TAG);
-            d.addScoreboardTag(typ);
-            d.setTransformation(new Transformation(new Vector3f(0, 0, 0), new AxisAngle4f(0, 0, 1, 0),
-                    new Vector3f(1.6f, 1.6f, 1.6f), new AxisAngle4f()));
-        });
-        w.spawn(base.clone().add(0, 2.5, 0), TextDisplay.class, t -> {
+        Location cc = base.clone().add(0, 8f / 16f * S, 0);
+        cc.setYaw(p.getLocation().getYaw() + 180f);
+        cc.setPitch(0);
+        rig(cc, id, S, true, TAG, typ);
+        w.spawn(base.clone().add(0, 2.35, 0), TextDisplay.class, t -> {
             t.text(Main.MM.deserialize(Main.chestName(id) + "\n<gray>" + Main.sc("kliknij, aby sprawdzić drop")));
             t.setBillboard(Display.Billboard.CENTER);
             t.setShadowed(true);
@@ -197,8 +241,8 @@ final class Chests implements Listener {
             t.addScoreboardTag(typ);
         });
         w.spawn(base, Interaction.class, i -> {
-            i.setInteractionWidth(1.5f);
-            i.setInteractionHeight(2.6f);
+            i.setInteractionWidth(1.9f);
+            i.setInteractionHeight(1.9f);
             i.setPersistent(true);
             i.addScoreboardTag(TAG);
             i.addScoreboardTag(typ);
@@ -213,17 +257,31 @@ final class Chests implements Listener {
         return n;
     }
 
-    /** Wolany co sekunde: obrot, unoszenie i iskry nad wystawami. */
+    private int cycle = 0;
+
+    /** Wolany co sekunde: wieka wystaw same sie otwieraja i zamykaja. */
     void spin() {
-        angle += Math.PI / 2;
+        cycle++;
+        int phase = cycle % 12;
         for (World w : Bukkit.getWorlds()) {
             for (ItemDisplay d : w.getEntitiesByClass(ItemDisplay.class)) {
-                if (!d.getScoreboardTags().contains(TAG)) continue;
-                d.setTransformation(new Transformation(new Vector3f(0, (float) (0.12 * Math.sin(angle)), 0),
-                        new AxisAngle4f((float) angle, 0, 1, 0), new Vector3f(1.6f, 1.6f, 1.6f), new AxisAngle4f()));
-                d.setInterpolationDelay(0);
-                d.setInterpolationDuration(20);
-                w.spawnParticle(Particle.FLAME, d.getLocation(), 3, 0.35, 0.35, 0.35, 0.01);
+                Set<String> tags = d.getScoreboardTags();
+                if (!tags.contains(TAG) || !tags.contains("og_lid")) continue;
+                String id = "gwiazdkowa";
+                for (String t : tags) if (t.startsWith("og_typ_")) id = t.substring(7);
+                Theme th = theme(id);
+                Location at = d.getLocation().add(0, 0.6, 0);
+                if (phase == 2) {
+                    setLid(d, S, 105, 14);
+                    w.playSound(at, "block.chest.open", 0.5f, 1.1f);
+                } else if (phase == 8) {
+                    setLid(d, S, 0, 12);
+                    w.playSound(at, "block.chest.close", 0.5f, 1.2f);
+                }
+                if (phase >= 3 && phase <= 7) {
+                    w.spawnParticle(th.main(), at.clone().add(0, 0.3, 0), 6, 0.35, 0.5, 0.35, 0.02);
+                    w.spawnParticle(th.spark(), at.clone().add(0, 0.5, 0), 2, 0.3, 0.6, 0.3, 0.05);
+                }
             }
         }
     }
@@ -343,69 +401,84 @@ final class Chests implements Listener {
         org.bukkit.util.Vector dir = p.getEyeLocation().getDirection().setY(0);
         if (dir.lengthSquared() < 1e-4) dir = new org.bukkit.util.Vector(0, 0, 1);
         dir.normalize();
-        final Location base = p.getLocation().clone().add(dir.multiply(2.6));
-        final Location center = base.clone().add(0, 1.3, 0);
-        final ItemDisplay disp = w.spawn(center, ItemDisplay.class, d -> {
-            d.setItemStack(skin(new ItemStack(icon(id)), id));
-            d.setPersistent(false);
-            d.setBrightness(new Display.Brightness(15, 15));
-            d.setViewRange(2f);
-        });
-        spin(disp, 0, 0.4f, 0);
+        final Location base = p.getLocation().clone().add(dir.multiply(2.8));
+        base.setY(p.getLocation().getBlockY());
+        final Location center = base.clone().add(0, 8f / 16f * S, 0);
+        center.setYaw(p.getLocation().getYaw());   // przod skrzynki (zamek) patrzy na gracza
+        center.setPitch(0);
+        final Location mouth = base.clone().add(0, 1.1, 0);
+        final ItemDisplay[] rig = rig(center, id, 0.05f, false);
+        final ItemDisplay body = rig[0], lid = rig[1];
 
         Gui.Menu m = plugin.gui.menu(27, Gui.t("#FF9A3C", "#FF3C3C", "Otwieranie"));
-        final int charge = 46;
+        final int charge = 44;
         final Component chestName = plugin.text(Main.chestName(id));
 
         new BukkitRunnable() {
             int tick = 0, k = 0, wait = 0;
-            boolean roulette = false;
+            int phase = 0; // 0 laduje, 1 otwiera sie wieko, 2 ruletka
 
             @Override
             public void run() {
                 if (!p.isOnline()) {
-                    disp.remove();
-                    finish(p, id, win, gift, base, th, null);
+                    body.remove(); lid.remove();
+                    busy.remove(p.getUniqueId());
                     cancel();
                     return;
                 }
-                if (!roulette) {
-                    // ---- faza 1: ladowanie ----
+                if (phase == 0) {
                     double t = tick / (double) charge;
-                    float angle = (float) (tick * tick * 0.012);
-                    float scale = (float) (0.4 + 0.8 * t);
-                    float lift = (float) (Math.sin(tick * 0.3) * 0.06);
-                    if (tick % 2 == 0) spin(disp, angle, scale, lift);
-                    // helisa czastek
-                    for (int a = 0; a < 3; a++) {
-                        double ang = tick * 0.55 + a * (Math.PI * 2 / 3);
-                        double rad = 1.5 - t * 0.7;
-                        double y = 0.1 + t * 2.3;
-                        w.spawnParticle(th.main(), base.clone().add(Math.cos(ang) * rad, y, Math.sin(ang) * rad), 1, 0, 0, 0, 0);
+                    if (tick == 0) {
+                        setBody(body, S, 0, 0, 8); setLid(lid, S, 0, 8);   // wyskakuje na ziemie
+                        w.spawnParticle(Particle.POOF, base.clone().add(0, 0.1, 0), 30, 0.7, 0.05, 0.7, 0.04);
+                        w.spawnParticle(th.main(), base.clone().add(0, 0.1, 0), 40, 0.9, 0.05, 0.9, 0.02);
+                        p.playSound(base, "block.amethyst_block.resonate", 1f, 0.8f);
+                        p.playSound(base, "block.anvil.land", 0.6f, 1.4f);
                     }
-                    if (tick % 3 == 0) w.spawnParticle(th.spark(), center, 2, 0.4, 0.4, 0.4, 0.02);
-                    if (tick % 4 == 0) {
-                        p.playSound(center, "block.note_block.chime", 0.9f, 0.5f + (float) t * 1.5f);
-                        p.playSound(center, "block.note_block.bass", 0.7f, 0.5f + (float) t);
+                    if (tick >= 10) {
+                        // drzenie skrzynki i podskakiwanie wieka, coraz mocniejsze
+                        double k2 = (tick - 10) / (double) (charge - 10);
+                        float wob = (float) (Math.sin(tick * 1.3) * 0.045 * (0.3 + k2));
+                        if (tick % 2 == 0) {
+                            setBody(body, S, 0, wob, 2);
+                            setLid(lid, S, Math.abs(Math.sin(tick * 0.9)) * (2 + 10 * k2), 2);
+                        }
+                        // pierscien z cząsteczek na ziemi i spirala
+                        for (int a = 0; a < 2; a++) {
+                            double ang = tick * 0.5 + a * Math.PI;
+                            double rad = 1.5 - k2 * 0.6;
+                            w.spawnParticle(th.main(), base.clone().add(Math.cos(ang) * rad, 0.1 + k2 * 1.8, Math.sin(ang) * rad), 1, 0, 0, 0, 0);
+                        }
+                        if (tick % 3 == 0) w.spawnParticle(th.spark(), mouth, 2, 0.5, 0.3, 0.5, 0.02);
+                        if (tick % 4 == 0) {
+                            p.playSound(center, "block.note_block.chime", 0.9f, 0.5f + (float) k2 * 1.5f);
+                            p.playSound(center, "block.note_block.bass", 0.7f, 0.5f + (float) k2);
+                        }
                     }
-                    if (tick == 0) p.playSound(center, "block.beacon.activate", 0.8f, 1.6f);
                     int filled = (int) Math.round(t * 20);
-                    p.sendActionBar(plugin.text(th.hex() == null ? "" : "<" + th.hex() + ">" + Main.sc("Otwieranie") + " " + bar(filled, 20)));
+                    p.sendActionBar(plugin.text("<" + th.hex() + ">" + Main.sc("Otwieranie") + " " + bar(filled, 20)));
                     if (tick % 10 == 0) p.addPotionEffect(new org.bukkit.potion.PotionEffect(
                             org.bukkit.potion.PotionEffectType.SLOWNESS, 14, 9, false, false, false));
                     tick++;
                     if (tick >= charge) {
-                        roulette = true;
-                        disp.setItemStack(skin(new ItemStack(icon(id)), id, true));
-                        spin(disp, 0, 1.5f, 0.15f);
-                        w.spawnParticle(Particle.EXPLOSION, center, 1);
-                        w.spawnParticle(th.spark(), center, 80, 0.7, 0.7, 0.7, 0.18);
-                        w.spawnParticle(th.main(), center, 60, 0.5, 0.5, 0.5, 0.12);
-                        p.playSound(center, "block.chest.open", 1.2f, 0.9f);
+                        phase = 1; tick = 0;
+                        setBody(body, S, 0, 0, 2);
+                        setLid(lid, S, 108, 12);                       // plynne otwarcie wieka
+                        p.playSound(center, "block.chest.open", 1.3f, 0.9f);
                         p.playSound(center, "entity.firework_rocket.blast", 1f, 1f);
                         p.playSound(center, "entity.player.levelup", 0.7f, 0.6f);
-                        p.showTitle(Title.title(chestName, plugin.text("<gray>" + Main.sc("Losowanie nagrody..."))
-                                , Title.Times.times(Duration.ZERO, Duration.ofMillis(1500), Duration.ofMillis(300))));
+                        w.spawnParticle(th.spark(), mouth, 90, 0.6, 0.3, 0.6, 0.25);
+                        w.spawnParticle(th.main(), mouth, 60, 0.5, 0.3, 0.5, 0.15);
+                        p.showTitle(Title.title(chestName, plugin.text("<gray>" + Main.sc("Losowanie nagrody...")),
+                                Title.Times.times(Duration.ZERO, Duration.ofMillis(1500), Duration.ofMillis(300))));
+                    }
+                    return;
+                }
+                if (phase == 1) {
+                    // slup swiatla z otwartej skrzynki, potem ruletka
+                    for (int y = 0; y < 6; y++) w.spawnParticle(th.main(), mouth.clone().add(0, y * 0.35, 0), 2, 0.12, 0.05, 0.12, 0.0);
+                    if (++tick >= 14) {
+                        phase = 2; tick = 0;
                         p.openInventory(m.inv);
                         for (int s = 12; s <= 14; s++) m.inv.setItem(s, null);
                         m.inv.setItem(4, Gui.plain(Material.HOPPER, "<yellow>▼"));
@@ -413,25 +486,23 @@ final class Chests implements Listener {
                     }
                     return;
                 }
-                // ---- faza 2: ruletka ----
+                // ---- ruletka ----
                 if (p.getOpenInventory().getTopInventory() != m.inv) {
-                    disp.remove();
-                    finish(p, id, win, gift, base, th, null);
                     cancel();
+                    finish(p, id, win, gift, base, th, body, lid);
                     return;
                 }
                 if (--wait > 0) {
-                    if (tick++ % 3 == 0) w.spawnParticle(th.main(), center, 2, 0.5, 0.5, 0.5, 0.02);
+                    if (tick++ % 3 == 0) w.spawnParticle(th.main(), mouth.clone().add(0, 0.6, 0), 3, 0.25, 0.4, 0.25, 0.02);
                     return;
                 }
                 for (int j = 0; j < 9; j++) m.inv.setItem(9 + j, strip.get(k + j));
                 p.playSound(p.getLocation(), "ui.button.click", 0.6f, 0.8f + Math.min(1.0f, k * 0.04f));
-                w.spawnParticle(th.spark(), center, 3, 0.4, 0.4, 0.4, 0.05);
-                spin(disp, (float) (k * 0.15), 1.5f - Math.min(0.3f, k * 0.01f), 0.15f);
+                w.spawnParticle(th.spark(), mouth, 3, 0.3, 0.3, 0.3, 0.05);
                 if (k >= n - 9) {
                     cancel();
                     p.closeInventory();
-                    finish(p, id, win, gift, base, th, disp);
+                    finish(p, id, win, gift, base, th, body, lid);
                     return;
                 }
                 k++;
@@ -440,40 +511,61 @@ final class Chests implements Listener {
         }.runTaskTimer(plugin, 1L, 1L);
     }
 
-    private void finish(Player p, String id, ItemStack win, ItemStack gift, Location base, Theme th, ItemDisplay disp) {
-        busy.remove(p.getUniqueId());
+    private void finish(Player p, String id, ItemStack win, ItemStack gift, Location base, Theme th,
+                        ItemDisplay body, ItemDisplay lid) {
         boolean rare = weight(win) <= plugin.getConfig().getInt("rzadki-waga", 5);
         Component name = label(gift).decoration(TextDecoration.ITALIC, false);
-        Location center = base.clone().add(0, 1.4, 0);
+        Location mouth = base.clone().add(0, 1.1, 0);
         World w = base.getWorld();
-        if (disp != null && disp.isValid()) {
-            disp.setItemStack(gift.clone());
-            spin(disp, 0, 1.3f, 0.5f);
-            w.spawnParticle(th.spark(), center, 120, 0.8, 0.8, 0.8, 0.2);
-            w.spawnParticle(Particle.TOTEM_OF_UNDYING, center, 60, 0.6, 0.8, 0.6, 0.3);
-            // wirujacy nagroda przez 3 s
-            new BukkitRunnable() {
-                int t = 0;
-                @Override public void run() {
-                    if (!disp.isValid()) { cancel(); return; }
-                    if (t >= 70) { disp.remove(); cancel(); return; }
-                    if (t % 2 == 0) spin(disp, (float) (t * 0.2), 1.3f, (float) (0.5 + Math.sin(t * 0.2) * 0.1));
-                    w.spawnParticle(th.main(), center.clone().add(Math.cos(t * 0.4) * 0.9, (t % 20) * 0.05, Math.sin(t * 0.4) * 0.9), 1, 0, 0, 0, 0);
-                    t++;
+        final ItemDisplay prize = w.spawn(mouth.clone().add(0, 0.3, 0), ItemDisplay.class, d -> {
+            d.setItemStack(gift.clone());
+            d.setPersistent(false);
+            d.setBrightness(new Display.Brightness(15, 15));
+            d.setBillboard(Display.Billboard.CENTER);
+        });
+        setT(prize, new Vector3f(0, 0, 0), new AxisAngle4f(), 0.2f, 0);
+        setT(prize, new Vector3f(0, 1.1f, 0), new AxisAngle4f(), 1.1f, 14);   // wyskakuje ze skrzynki
+        w.spawnParticle(th.spark(), mouth, 120, 0.6, 0.5, 0.6, 0.22);
+        w.spawnParticle(Particle.TOTEM_OF_UNDYING, mouth, 50, 0.5, 0.7, 0.5, 0.3);
+        new BukkitRunnable() {
+            int t = 0;
+            @Override public void run() {
+                if (t == 0) p.playSound(mouth, "entity.experience_orb.pickup", 1f, 1.2f);
+                if (t % 2 == 0 && prize.isValid()) {
+                    setT(prize, new Vector3f(0, (float) (1.1 + Math.sin(t * 0.2) * 0.1), 0), new AxisAngle4f(), 1.1f, 2);
                 }
-            }.runTaskTimer(plugin, 1L, 1L);
-        }
+                w.spawnParticle(th.main(), mouth.clone().add(Math.cos(t * 0.45) * 0.9, 0.2 + (t % 24) * 0.05, Math.sin(t * 0.45) * 0.9), 1, 0, 0, 0, 0);
+                if (t == 56) {       // zamykanie wieka
+                    setLid(lid, S, 0, 12);
+                    w.playSound(mouth, "block.chest.close", 1f, 1f);
+                }
+                if (t == 72) {       // znikniecie skrzynki
+                    prize.remove();
+                    setBody(body, 0.05f, 0, 0, 8);
+                    setLid(lid, 0.05f, 0, 8);
+                    w.spawnParticle(Particle.POOF, base.clone().add(0, 0.6, 0), 30, 0.5, 0.4, 0.5, 0.05);
+                    w.spawnParticle(th.spark(), base.clone().add(0, 0.6, 0), 40, 0.5, 0.5, 0.5, 0.15);
+                    w.playSound(base, "entity.enderman.teleport", 0.6f, 1.6f);
+                }
+                if (t >= 82) {
+                    body.remove(); lid.remove();
+                    busy.remove(p.getUniqueId());
+                    cancel();
+                }
+                t++;
+            }
+        }.runTaskTimer(plugin, 1L, 1L);
         if (!p.isOnline()) return;
         p.sendMessage(plugin.text(plugin.getConfig().getString("prefix", "") + "<gray>Wylosowano: <yellow>" + gift.getAmount() + "x ")
                 .append(name));
         p.showTitle(Title.title(name, plugin.text((rare ? "<gold><bold>" + Main.sc("Rzadka nagroda!") : "<gray>" + Main.sc("Gratulacje!"))
                         + " <yellow>x" + gift.getAmount()),
                 Title.Times.times(Duration.ofMillis(150), Duration.ofMillis(2600), Duration.ofMillis(500))));
-        p.playSound(center, "entity.player.levelup", 1f, 1f);
-        p.playSound(center, "entity.firework_rocket.twinkle", 1f, 1f);
+        p.playSound(mouth, "entity.player.levelup", 1f, 1f);
+        p.playSound(mouth, "entity.firework_rocket.twinkle", 1f, 1f);
         fireworks(base, th, rare ? 4 : 1);
         if (rare) {
-            p.playSound(center, "ui.toast.challenge_complete", 1f, 1f);
+            p.playSound(mouth, "ui.toast.challenge_complete", 1f, 1f);
             w.strikeLightningEffect(base);
             Bukkit.broadcast(plugin.text(plugin.getConfig().getString("prefix", "") + "<yellow>" + p.getName()
                     + " <gray>wylosował z " + Main.chestName(id) + "<gray>: <yellow>" + gift.getAmount() + "x ")

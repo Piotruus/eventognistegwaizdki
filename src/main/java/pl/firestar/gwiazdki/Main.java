@@ -165,7 +165,7 @@ public final class Main extends JavaPlugin {
         ConfigurationSection all = data.getConfigurationSection("gracze");
         if (all != null) {
             for (String id : all.getKeys(false)) {
-                for (String k : new String[]{"postep", "zrobione", "gwiazdki", "exp", "odebrane", "karnet"}) {
+                for (String k : new String[]{"postep", "zrobione", "gwiazdki", "exp", "odebrane", "karnet", "serie", "gw"}) {
                     data.set("gracze." + id + "." + k, null);
                 }
             }
@@ -240,7 +240,19 @@ public final class Main extends JavaPlugin {
     }
 
     /** Nagroda skrzynkowa: klucz (wbudowane) albo komendy GetCase. */
+    int gwLimit() { return getConfig().getInt("limit-gwiazdkowa", 3); }
+
+    int gwDone(UUID id) { return player(id).getInt("gw.zdobyte"); }
+
     void reward(Player p, String id) {
+        if ("gwiazdkowa".equals(id)) {
+            ConfigurationSection gs = player(p.getUniqueId());
+            if (gs.getInt("gw.zdobyte") >= gwLimit()) {
+                msg(p, "<red>Masz już maksymalną liczbę Skrzynek Gwiazdkowych w tym evencie (" + gwLimit() + ").");
+                return;
+            }
+            gs.set("gw.zdobyte", gs.getInt("gw.zdobyte") + 1);
+        }
         if ("getcase".equalsIgnoreCase(getConfig().getString("skrzynki-tryb", "wbudowane"))) {
             run(p, getConfig().getStringList("getcase." + id));
             msg(p, "Zdobywasz: " + chestName(id));
@@ -300,6 +312,18 @@ public final class Main extends JavaPlugin {
         if (wholeDay && !s.getBoolean("odebrane.dzien" + m.day())) {
             s.set("odebrane.dzien" + m.day(), true);
             reward(p, "ognia");
+            if (m.day() == day()) {
+                s.set("serie.dzien" + m.day(), true);
+                final ConfigurationSection ss = s;
+                long ok = java.util.stream.IntStream.rangeClosed(1, DAYS).filter(d -> ss.getBoolean("serie.dzien" + d)).count();
+                msg(p, "<gold>Seria idealnych dni: <yellow>" + ok + "/" + DAYS + " <gray>(komplet misji w dniu, w którym się pojawiły)");
+                if (ok >= DAYS && !s.getBoolean("odebrane.serie")) {
+                    s.set("odebrane.serie", true);
+                    reward(p, "gwiazdkowa");
+                    Bukkit.broadcast(text(getConfig().getString("prefix", "") + "<yellow>" + p.getName()
+                            + " <gray>zrobił komplet misji w każdym dniu eventu!"));
+                }
+            }
         }
         save();
     }
@@ -320,7 +344,8 @@ public final class Main extends JavaPlugin {
         if (s.getBoolean("karnet." + level)) { msg(p, "<gray>Ta nagroda jest już odebrana."); return; }
         ItemStack[] items = passItems(level);
         List<String> commands = passCommands(level);
-        if (items.length == 0 && commands.isEmpty()) { msg(p, "<gray>Ten poziom nie ma jeszcze nagrody."); return; }
+        boolean bonusChest = level == LEVELS;
+        if (items.length == 0 && commands.isEmpty() && !bonusChest) { msg(p, "<gray>Ten poziom nie ma jeszcze nagrody."); return; }
         s.set("karnet." + level, true);
         save();
         for (ItemStack item : items) {
@@ -328,6 +353,11 @@ public final class Main extends JavaPlugin {
                     .forEach(rest -> p.getWorld().dropItemNaturally(p.getLocation(), rest));
         }
         run(p, commands);
+        if (bonusChest && !s.getBoolean("odebrane.karnet10")) {
+            s.set("odebrane.karnet10", true);
+            reward(p, "gwiazdkowa");
+            save();
+        }
         p.playSound(p.getLocation(), "entity.experience_orb.pickup", 1f, 1f);
         msg(p, "<green>Odebrano nagrodę za poziom " + level + "!");
     }
